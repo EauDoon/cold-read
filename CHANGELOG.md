@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0, 30-11-2026
+
+A reconciler can now challenge the actual bytes behind a sealed adjudication. The offline evidence request identifies the operator attestation and the rows relying on each distinct reference. A local evidence check hashes independently held files, records omissions and mismatches, and produces a portable receipt an operator can verify again after recovery. Existing 2.2 comparison and resolution fingerprints are preserved. See [checking retained evidence](review/reconciliation.md#check-the-evidence-held-by-another-operator).
+
 ## 2.2.0, 30-11-2026
 
 Operators can now compare two separately pinned, closed review cases. The offline workbench checks their artifact, rubric, brief, history and reader labels before exposing any comparison rows. A portable packet carries fingerprints, outcomes and discrepancy codes. An operator can fill the worksheet, record an evidence-backed disposition for each flagged row and verify the result against restored source journals. See the [reconciliation guide](review/reconciliation.md). The 2.1 case journal format is unchanged.

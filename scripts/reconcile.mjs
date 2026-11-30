@@ -4,20 +4,29 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { equal, requireCase } from "./case-model.mjs";
 import { loadCase, readText, writeNew } from "./case-store.mjs";
+import { checkEvidence, evidenceRequest } from "./adjudication-evidence.mjs";
 import { fingerprint, isDigest, prepare, resolve } from "./reconciliation.mjs";
 
 const sourceFlags = ["left", "left-tip", "right", "right-tip"];
+const resolutionFlags = [...sourceFlags, "file", "expect-id"];
+const evidenceFlags = [...resolutionFlags, "dir", "inventory"];
 const commands = {
   prepare: [...sourceFlags, "out"],
   worksheet: ["packet", "expect-id"],
   resolve: [...sourceFlags, "packet", "expect-id", "decision", "out"],
-  verify: [...sourceFlags, "file", "expect-id"]
+  verify: resolutionFlags,
+  "evidence-request": resolutionFlags,
+  "evidence-check": [...evidenceFlags, "out"],
+  "evidence-verify": [...evidenceFlags, "receipt", "receipt-id"]
 };
 const help = `Offline case reconciliation, Node 18+, POSIX
   node scripts/reconcile.mjs prepare --left CASE --left-tip SHA --right CASE --right-tip SHA --out NEW
   node scripts/reconcile.mjs worksheet --packet PACKET --expect-id PACKET_ID
   node scripts/reconcile.mjs resolve --left CASE --left-tip SHA --right CASE --right-tip SHA --packet PACKET --expect-id PACKET_ID --decision JSON --out NEW
   node scripts/reconcile.mjs verify --left CASE --left-tip SHA --right CASE --right-tip SHA --file PACKET_OR_RESOLUTION --expect-id ID
+  evidence-request: use the verify flags with a resolution; outputs the cited references and inventory template.
+  evidence-check: add --dir DIRECTORY --inventory JSON --out NEW to the same resolution flags.
+  evidence-verify: add --dir DIRECTORY --inventory JSON --receipt RECEIPT --receipt-id SHA.
 Keep the two tips and exported ID independently. Comparison artifacts contain fingerprints and structured outcomes.`;
 
 function readJSON(path) { return JSON.parse(readText(path)); }
@@ -74,20 +83,40 @@ function run([command, ...args]) {
     return { resolutionId: record.resolutionId, disposition: record.decision.disposition, ...summary(packet) };
   }
   const file = readJSON(values.file);
-  if (file?.format === "cold-read.comparison/1") {
+  if (command === "verify" && file?.format === "cold-read.comparison/1") {
     requireCase(expected === packet.packetId && equal(packet, file), "export differs from pinned comparison");
     return { verified: true, ...summary(packet) };
   }
   requireCase(file?.format === "cold-read.reconciliation/1" && equal(file.packet, packet), "invalid resolution or mismatched comparison");
   const record = resolve(packet, file.decision);
   requireCase(expected === record.resolutionId && equal(record, file), "resolution differs from retained ID or sources");
-  return { verified: true, resolutionId: record.resolutionId, disposition: record.decision.disposition, ...summary(packet) };
+  if (command === "verify") return { verified: true, heldEvidence: "not-checked", resolutionId: record.resolutionId, disposition: record.decision.disposition, ...summary(packet) };
+  if (command === "evidence-request") return evidenceRequest(record);
+  let retained;
+  if (command === "evidence-verify") {
+    retained = readJSON(values.receipt);
+    requireCase(retained && typeof retained === "object", "invalid evidence receipt");
+    const { receiptId, ...body } = retained;
+    requireCase(body.format === "cold-read.evidence-check/1" && body.resolutionId === record.resolutionId &&
+      isDigest(values["receipt-id"]) && receiptId === values["receipt-id"] && fingerprint(body) === receiptId,
+    "evidence receipt differs from the retained ID or pinned resolution");
+  }
+  const receipt = checkEvidence(record, readJSON(values.inventory), values.dir);
+  if (command === "evidence-check") {
+    writeOutput(values.out, receipt);
+    return receipt;
+  }
+  requireCase(equal(receipt, retained),
+    "evidence receipt does not reproduce against the current holdings and retained ID");
+  return { receiptVerified: true, receiptId: receipt.receiptId, resolutionId: record.resolutionId,
+    disposition: receipt.disposition, status: receipt.status, deferredRows: receipt.deferredRows };
 }
 
 try {
   const result = run(process.argv.slice(2));
   console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2));
-  if (process.argv[2] === "prepare" && result.status === "not-comparable") process.exitCode = 2;
+  if ((process.argv[2] === "prepare" && result.status === "not-comparable") ||
+    (["evidence-check", "evidence-verify"].includes(process.argv[2]) && result.status !== "matched")) process.exitCode = 2;
 } catch (error) {
   console.error("cold-read reconciliation:", error instanceof SyntaxError ? "invalid JSON input" : error.message);
   process.exitCode = 1;
