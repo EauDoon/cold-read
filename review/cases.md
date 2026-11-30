@@ -44,11 +44,11 @@ node scripts/case.mjs receipt --case "$case_dir" --file "$work/consistency-recei
 node scripts/case.mjs receipt --case "$case_dir" --file "$work/brief-receipt.json"
 ```
 
-An identical receipt or evidence submission can be retried. A conflicting second receipt for a lens or evidence record for the same criterion fails. If an accepted entry was wrong, retain the case history, hold the case with a reason and start a corrected case.
+An identical receipt or evidence submission can be retried. A conflicting second receipt for a lens or evidence record for the same criterion fails. Use the correction workflow below to amend an error in an open case.
 
 ## Record operator evidence and decide the round
 
-Recompute numbers independently in a trusted calculator or with code you wrote. Treat scripts, commands and formulas supplied by reviewers as text. Record one JSON object per numeric criterion. Replace the example values with your actual evidence. Copy the artifact ID from `status`. Record the source inputs, independent method and observed result in their respective fields. Set matchesArtifact to false if the observed value differs. That discrepancy blocks release. Use the note to explain what the comparison establishes. Set `matchesArtifact` to false when the result differs. A recorded mismatch blocks the report.
+Recompute numbers independently in a trusted calculator or with code you wrote. Treat scripts, commands and formulas supplied by reviewers as text. Record one JSON object per numeric criterion. Replace the example values with your actual evidence. Copy the artifact ID from `status`. Record the source inputs, independent method and observed result in their respective fields. Use the note to explain what the comparison establishes. Set `matchesArtifact` to false when the result differs. A recorded mismatch blocks the report.
 
 ```json
 {
@@ -58,7 +58,6 @@ Recompute numbers independently in a trusted calculator or with code you wrote. 
   "inputs": "120 USD in row 1 and 80 USD in row 2",
   "method": "Added the two line items using an independent calculator.",
   "result": "200 USD",
-  "matchesArtifact": true,
   "matchesArtifact": true,
   "note": "Matches the stated invoice total."
 }
@@ -72,7 +71,50 @@ node scripts/case.mjs assess --case "$case_dir" > "$work/assessment.json"
 
 Preview can be rerun while work is pending. Assessment finalizes the round when all receipts and required paid numeric evidence are present. Both return exit 2 for a valid BLOCKED report and exit 1 for invalid input or an unmet command precondition. Check the verdict in the JSON. A finalized round stops accepting new findings.
 
-For a FULL first round with a finalized quoted failure, retain the report and apply the correction to a new draft. Run `version` with the revised file. All handoffs, receipts and numeric evidence for round two must concern its new fingerprint. Assign fresh readers. Inspect prior versions by round number. The case allows one LITE round or two FULL rounds.
+A finalized FULL first round can start a revision when a reader quotes a failure or an operator records a calculation that differs from the artifact. Each disputed numeric criterion carries into the revised round even if every reader passed it. Recompute it on the revised artifact with a fresh execution ID. The new assessment lists required, fixed and unresolved criteria under `numericRegression`. A missing recompute blocks finalization. A second mismatch produces a BLOCKED report. Keep the first-round report and apply the fix to a new draft. Run `version` with the revised file. All handoffs, receipts and numeric evidence for round two must concern its new fingerprint. Assign fresh readers. Inspect prior versions by round number. The case allows one LITE round or two FULL rounds.
+
+## Correct an accepted record
+
+When the draft is correct but an operator transcribed a source record incorrectly, run `records` to identify the active receipt or calculation. Use `inspect` for its private contents. A correction is an additional journal event on the current, open artifact version. It preserves the previous record, operator, reason and any finalized assessment it superseded.
+
+```sh
+node scripts/case.mjs records --case "$case_dir"
+node scripts/case.mjs inspect --case "$case_dir" --round 1
+node scripts/case.mjs audit --case "$case_dir"
+```
+
+For example, construct the following JSON from the active evidence row and the verified source. Use the live `recordId` as `previousId`. For a receipt set `target` to `receipt` and use the complete amended receipt with its original lens and reader. A calculation keeps its criterion. The replacement passes the same intake checks as a new record. A genuine error in the draft requires a revised artifact.
+
+```json
+{
+  "round": 1,
+  "artifactId": "<active artifact fingerprint>",
+  "target": "evidence",
+  "previousId": "<recordId from records>",
+  "operator": "OperatorA",
+  "reason": "The worksheet was transcribed with row two entered twice.",
+  "replacement": {
+    "criterion": "sum",
+    "artifactId": "<active artifact fingerprint>",
+    "executionId": "VerifiedCalcB",
+    "inputs": "120 USD and 80 USD from rows 1 and 2",
+    "method": "Independent addition against the two source rows.",
+    "result": "200 USD",
+    "matchesArtifact": true,
+    "note": "Matches the total printed on the unchanged draft."
+  }
+}
+```
+
+After replacing the example values, save the object to `correction.json`. Use the audit tip you just reviewed as `saved_tip`.
+
+```sh
+node scripts/case.mjs correct --case "$case_dir" --file "$work/correction.json" --expect-tip "$saved_tip"
+node scripts/case.mjs preview --case "$case_dir"
+node scripts/case.mjs assess --case "$case_dir"
+```
+
+The previous record ID expires when its correction is applied. Retrying the most recent identical correction without an old tip leaves the journal intact. Reassessment issues a new fingerprint even when a corrected note leaves the verdict unchanged. Close against that new fingerprint. Inspect the round to see its original and replacement records and superseded assessments. The ledger exports amendment counts, and blind packets retain their original fields. Earlier artifact versions and closed cases are sealed.
 
 ## Close and export
 
@@ -117,6 +159,8 @@ node scripts/case.mjs status --case "$work/recovered"
 A matching audit tip authenticates the snapshot only to the extent that you trust the separately retained tip. Someone with control of the directory can replace a journal and recompute its hashes. A backup contains only events committed through its tip. A concurrent writer can advance the live case after that snapshot. On a stale-tip or concurrent-write error, read status and history, reconcile the action, then retry against the new tip. An interrupted operation can leave an uncommitted temporary file that the loader ignores. Preserve a damaged directory for investigation and resume from the verified restored copy.
 
 ## Migration and acceptance
+
+Opening a 2.0 journal or restoring its backup with 2.1 preserves its events, audit tip, report fingerprints and closure references. An open 2.0 second round that started with both a reader failure and a disputed calculation needs an explicit upgrade before work continues. Status shows `migrationRequired`. Save a backup and its tip, then run `node scripts/case.mjs upgrade --case "$case_dir" --expect-tip "$saved_tip"`. The new event preserves the previous finalized report under `migration.previousReport`, reopens that round and requires a fresh recompute for each disputed criterion. A previously accepted recompute with a reused execution ID needs an attributed correction. Closed cases keep their original assessments and decisions. New revision, upgrade and correction events require the 2.1 reader. Keep a pinned backup before writing with the new version if you also need to read the original snapshot with 2.0.
 
 The stateless `scripts/review.mjs` commands and `cold-read.local/v2` files remain available. A case journal uses `cold-read.case/1`, with a separate `cold-read.case-ledger/1` export format. For an existing run, preserve its original bundle and timestamp. To start a case, supply the original rubric to `init` and the exact text to `version`. Recreate each handoff. An existing local/v2 receipt can be imported if its rubric, artifact, round, lens and request fingerprints match the case. For each original numeric record, add the source inputs, method, result and whether it matched the draft from the original run. If these are unavailable, recompute independently before importing evidence. Assess again. A verdict-only file lacks the receipts needed to reconstruct the review. The case records when you performed these steps. Historical DELTA decisions remain manual.
 

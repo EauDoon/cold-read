@@ -79,7 +79,7 @@ test("a manual LITE review survives early assessment, retries, close and verifie
 test("FULL case freezes the brief, validates quoted failures, retains both rounds and binds operator recomputes", (t) => {
   const { file, run, receipt } = workspace(t, full);
   function evidence(artifactId, matchesArtifact = true) {
-    return { artifactId, criterion: "sum", executionId: "IndependentCalc", note: "operator worksheet",
+    return { artifactId, criterion: "sum", executionId: matchesArtifact ? "RecheckedCalc" : "FirstCalc", note: "operator worksheet",
       matchesArtifact, inputs: "two plus two", method: "manual addition", result: "four" };
   }
   let prior;

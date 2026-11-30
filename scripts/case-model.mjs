@@ -8,6 +8,7 @@ export function requireCase(ok, message) {
 
 export const hash = (value) => createHash("sha256").update(value).digest("hex");
 export const equal = isDeepStrictEqual;
+const recordId = (data) => hash(JSON.stringify(data));
 const id = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const nonblank = (value) => typeof value === "string" && value.trim().length > 0;
 
@@ -23,11 +24,39 @@ export function current(state) {
   return revision;
 }
 
+function disputedInFirstRound(state) {
+  return state.versions[0].evidence.filter((item) => !item.matchesArtifact);
+}
+
+function freshRun(state, entry) {
+  const first = state.versions[0];
+  const historical = [...first.evidence, ...(first.corrections ?? [])
+    .filter((change) => change.target === "evidence").map((change) => change.original)];
+  return !historical.some((old) => old.executionId.toLowerCase() === entry.executionId.toLowerCase());
+}
+
+function checkRecompute(state, version, entry) {
+  if (version.trackRecomputes && disputedInFirstRound(state).some((item) => item.criterion === entry.criterion)) {
+    requireCase(typeof entry.executionId === "string" && freshRun(state, entry), "record a fresh operator execution for the revised artifact");
+  }
+}
+
+export function needsUpgrade(state) {
+  const v = state.versions.at(-1);
+  return !state.closure && v?.round === 2 && !v.trackRecomputes && disputedInFirstRound(state).length > 0;
+}
+
 function assessment(state, version, receipts, numericEvidence) {
+  const previous = version.round === 2 ? state.versions[0] : null;
+  const carried = version.trackRecomputes ? disputedInFirstRound(state) : [];
+  // The stateless report schema predates case correction references.
+  const prior = previous?.report ? { ...previous.report } : undefined;
+  if (prior) delete prior.correctionId;
+  const checks = numericEvidence.map(({ criterion, artifactId, executionId, note }) => ({ criterion, artifactId, executionId, note }));
   const report = assess({
     frozen: state.frozen, round: version.round, artifact: version.artifact,
-    request: state.request, receipts, numericEvidence: numericEvidence.map(({ criterion, artifactId, executionId, note }) => ({ criterion, artifactId, executionId, note })), prior: version.round === 2 ? state.versions[0].report : undefined
-  });
+    request: state.request, receipts, numericEvidence: checks, prior
+  }, carried);
   const mismatches = numericEvidence.filter((item) => !item.matchesArtifact);
   if (mismatches.length) {
     report.verdict = "BLOCKED";
@@ -35,6 +64,14 @@ function assessment(state, version, receipts, numericEvidence) {
       report.unchecked.push({ criterion, note: "operator recompute differs from the artifact" });
     }
   }
+  if (carried.length) {
+    const required = carried.map((item) => item.criterion).sort();
+    const fixed = required.filter((key) => numericEvidence.some((item) => item.criterion === key && item.matchesArtifact && freshRun(state, item)));
+    const unresolved = required.filter((key) => !fixed.includes(key));
+    report.numericRegression = { required, fixed, unresolved };
+    if (unresolved.length) report.verdict = "BLOCKED";
+  }
+  if (version.corrections?.length) report.correctionId = recordId(version.corrections.map((event) => event.changeId));
   return report;
 }
 
@@ -49,6 +86,57 @@ export function handoff(state, lens, asTemplate = false) {
   return make(state.frozen, version.artifact, version.round, lens, lens === "brief" ? state.request : undefined);
 }
 
+function activeRecordId(version, target, item) {
+  const key = target === "receipt" ? "lens" : "criterion";
+  const changes = version.corrections ?? [];
+  for (let i = changes.length - 1; i >= 0; i--) {
+    const change = changes[i];
+    if (change.target === target && change.replacement[key] === item[key]) return change.changeId;
+  }
+  return recordId(item);
+}
+
+export function records(version) {
+  return [
+    ...version.receipts.map((item) => ({ target: "receipt", key: item.lens, recordId: activeRecordId(version, "receipt", item) })),
+    ...version.evidence.map((item) => ({ target: "evidence", key: item.criterion, recordId: activeRecordId(version, "evidence", item) }))
+  ];
+}
+
+function checkEvidence(data) {
+  fields(data, ["criterion", "artifactId", "executionId", "note", "inputs", "method", "result", "matchesArtifact"]);
+  requireCase(typeof data.matchesArtifact === "boolean", "record whether the result matches the artifact");
+  requireCase([data.inputs, data.method, data.result].every(nonblank), "record the independent inputs, method and result");
+}
+
+function correct(state, v, data) {
+  fields(data, ["round", "artifactId", "target", "previousId", "operator", "reason", "replacement"]);
+  requireCase(data.round === v.round && data.artifactId === v.artifactId, "correction refers to another artifact version");
+  requireCase(typeof data.operator === "string" && id.test(data.operator) && nonblank(data.reason), "correction needs an operator ID and reason");
+  requireCase(["receipt", "evidence"].includes(data.target), "unknown correction target");
+  const isReceipt = data.target === "receipt";
+  const entries = isReceipt ? v.receipts : v.evidence;
+  const index = entries.findIndex((item) => activeRecordId(v, data.target, item) === data.previousId);
+  requireCase(index >= 0, "previous record fingerprint is stale or unknown");
+  const original = entries[index];
+  const replacement = data.replacement;
+  requireCase(!equal(original, replacement), "correction must change the record");
+  if (isReceipt) {
+    requireCase(replacement?.lens === original.lens && replacement?.reader === original.reader, "correction must retain its lens and reader");
+  } else {
+    checkEvidence(replacement);
+    checkRecompute(state, v, replacement);
+    requireCase(replacement.criterion === original.criterion, "correction must retain its criterion");
+  }
+  const updated = entries.map((entry, i) => i === index ? replacement : entry);
+  assessment(state, v, isReceipt ? updated : v.receipts, isReceipt ? v.evidence : updated);
+  // Keep the superseded record and finalized report available to the operator.
+  v.corrections ??= [];
+  v.corrections.push({ ...data, original, savedReport: v.report, changeId: recordId(data) });
+  entries[index] = replacement;
+  v.report = null;
+}
+
 // Every action, including a restored event, passes through the same transition checks.
 export function transition(state, kind, data) {
   if (kind === "open") {
@@ -60,11 +148,15 @@ export function transition(state, kind, data) {
     return { frozen, request: data.request, versions: [], closure: null };
   }
   requireCase(state && !state.closure, "case is missing or closed");
-  if (kind === "version") {
+  if (kind === "version" || kind === "revise") {
     fields(data, ["artifact"]);
     requireCase(nonblank(data.artifact), "artifact must be nonblank text");
     const round = state.versions.length + 1;
     const version = { round, artifact: data.artifact, artifactId: hash(data.artifact), dispatched: [], receipts: [], evidence: [], report: null };
+    if (kind === "revise") {
+      requireCase(round === 2, "only round two is a revision");
+      version.trackRecomputes = true;
+    }
     if (round > 1) {
       requireCase(round === 2 && state.frozen.rubric.tier === "FULL", "version limit reached");
       // The existing assessor verifies the completed blocked prior, changed bytes and brief identity.
@@ -74,6 +166,14 @@ export function transition(state, kind, data) {
     return state;
   }
   const v = current(state);
+  if (kind === "upgrade") {
+    fields(data, []);
+    requireCase(needsUpgrade(state), "this case does not need an upgrade");
+    v.migration = { previousReport: v.report };
+    v.report = null;
+    v.trackRecomputes = true;
+    return state;
+  }
   if (kind === "close") {
     fields(data, ["operator", "decision", "reason", "reportId", "acknowledgeNotes"]);
     const report = preview(state);
@@ -89,6 +189,10 @@ export function transition(state, kind, data) {
     state.closure = data;
     return state;
   }
+  if (kind === "correct") {
+    correct(state, v, data);
+    return state;
+  }
   requireCase(!v.report, "round already assessed");
   if (kind === "dispatch") {
     fields(data, ["lens"]);
@@ -100,16 +204,17 @@ export function transition(state, kind, data) {
     assessment(state, v, [...v.receipts, data], v.evidence);
     v.receipts.push(data);
   } else if (kind === "evidence") {
-    fields(data, ["criterion", "artifactId", "executionId", "note", "inputs", "method", "result", "matchesArtifact"]);
-    requireCase(typeof data.matchesArtifact === "boolean", "record whether the result matches the artifact");
-    requireCase([data.inputs, data.method, data.result].every(nonblank), "record the independent inputs, method and result");
+    checkEvidence(data);
+    checkRecompute(state, v, data);
     assessment(state, v, v.receipts, [...v.evidence, data]);
     v.evidence.push(data);
   } else if (kind === "assess") {
     fields(data, []);
     requireCase(v.receipts.length === state.frozen.rubric.lenses.length, "missing receipts; preview or explicitly close on hold");
     requireCase(!state.frozen.rubric.paidArithmetic || state.frozen.rubric.criteria.filter((c) => c.numeric).every((c) => v.evidence.some((e) => e.criterion === c.id)), "missing paid numeric evidence; preview or explicitly close on hold");
-    v.report = preview(state);
+    const report = preview(state);
+    requireCase(!report.numericRegression?.required.some((key) => !v.evidence.some((e) => e.criterion === key && freshRun(state, e))), "recompute every prior numeric discrepancy before finalizing");
+    v.report = report;
   } else {
     throw new Error("unknown case action");
   }
@@ -121,26 +226,34 @@ export function summary(state) {
   const required = state.frozen.rubric.lenses;
   const pendingDispatch = required.filter((lens) => !v?.dispatched.includes(lens));
   const pendingReceipt = required.filter((lens) => !v?.receipts.some((r) => r.lens === lens));
-  const pendingEvidence = state.frozen.rubric.criteria.filter((c) => c.numeric && !v?.evidence.some((e) => e.criterion === c.id)).map((c) => c.id);
+  const carried = v?.trackRecomputes ? disputedInFirstRound(state).map((item) => item.criterion) : [];
+  const pendingEvidence = state.frozen.rubric.criteria.filter((c) => c.numeric &&
+    !v?.evidence.some((e) => e.criterion === c.id && (!carried.includes(c.id) || freshRun(state, e)))).map((c) => c.id);
+  const migrationRequired = needsUpgrade(state);
   let next = "add an artifact version";
   if (state.closure) next = "closed";
+  else if (migrationRequired) next = "upgrade the open 2.0 round before continuing";
   else if (v?.report) {
-    const revisable = v.round === 1 && state.frozen.rubric.tier === "FULL" && v.report.failures.length && !pendingReceipt.length;
+    const revisable = v.round === 1 && state.frozen.rubric.tier === "FULL" && (v.report.failures.length || v.evidence.some((e) => !e.matchesArtifact)) && !pendingReceipt.length;
     next = revisable ? "revise the artifact or close the case on hold" : "record the operator closure";
   } else if (v) {
     if (pendingDispatch.length) next = "prepare the remaining lens handoffs";
     else if (pendingReceipt.length) next = "import the remaining receipts";
-    else if (pendingEvidence.length) next = state.frozen.rubric.paidArithmetic
+    else if (pendingEvidence.length) next = (state.frozen.rubric.paidArithmetic || carried.some((key) => pendingEvidence.includes(key)))
       ? "record the required independent recomputes or close on hold" : "record independent recomputes or assess with unchecked criteria";
     else next = "assess the round";
   }
-  return { round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
+  return { ...(migrationRequired ? { migrationRequired } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
     reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: state.closure?.decision ?? null, next };
 }
 
 export function exportLedger(state) {
   requireCase(state.closure, "close the case before exporting a ledger");
-  return { format: "cold-read.case-ledger/1", rounds: state.versions.map((v) => ledger(v.report)),
+  return { format: "cold-read.case-ledger/1", rounds: state.versions.map((v) => ({
+    ...ledger(v.report),
+    ...(v.corrections?.length ? { amendmentCount: v.corrections.length } : {}),
+    ...(v.report.numericRegression ? { openPriorCalculations: v.report.numericRegression.unresolved.length } : {})
+  })),
     decision: state.closure.decision, reportId: state.closure.reportId, acknowledgedNotes: state.closure.acknowledgeNotes };
 }
 

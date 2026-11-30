@@ -1,6 +1,6 @@
 {
   "name": "cold-read",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Evals and checks for the cold-read skill",
   "type": "module",

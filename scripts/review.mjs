@@ -94,7 +94,8 @@ function receipt(item, expected, artifact, numericIds) {
   return item;
 }
 
-export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior, request }) {
+// Case journals can supply verified arithmetic discrepancies from their stored first round.
+export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior, request }, priorRecomputes = []) {
   const { rubric, rubricId } = checkedFreeze(frozen);
   must(Array.isArray(receipts) && Array.isArray(numericEvidence), "receipts and numericEvidence must be arrays");
   const usesBrief = rubric.lenses.includes("brief");
@@ -106,9 +107,11 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   else {
     record(prior, "prior review", ["format", "rubricId", "artifactId", "tier", "round", "verdict", "readers", "received", "required", "failures", "unchecked", "regression", "briefId", "unresolvedPrior"]);
     must(prior.format === format && prior.rubricId === rubricId && prior.round === 1 && prior.tier === "FULL" && prior.briefId === briefId &&
-      prior.verdict === "BLOCKED" && Array.isArray(prior.failures) && prior.failures.length > 0 &&
+      prior.verdict === "BLOCKED" && Array.isArray(prior.failures) && (prior.failures.length > 0 || priorRecomputes.length > 0) &&
       Array.isArray(prior.received) && prior.received.length === rubric.lenses.length &&
       rubric.lenses.every((lens) => prior.received.includes(lens)), "round 2 requires a completed first-round report with a quoted failure");
+    must(priorRecomputes.every((e) => e && e.matchesArtifact === false && e.artifactId === prior.artifactId &&
+      rubric.criteria.some((c) => c.numeric && c.id === e.criterion)), "invalid prior operator discrepancy");
     must(prior.failures.every((f) => f && expected.has(f.lens) &&
       expected.get(f.lens).findings.some(({ criterion }) => criterion === f.criterion) && isText(f.quote) && isText(f.note)) &&
       new Set(prior.failures.map((f) => json([f.lens, f.criterion]))).size === prior.failures.length,
@@ -161,7 +164,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
     unresolvedPrior = prior.failures
       .filter((f) => !current.has(findingKey(f)) && !passes.has(findingKey(f)))
       .map(({ lens, criterion }) => ({ lens, criterion })).sort(order);
-    regression = { fixed, newlyFailing, divergence: newlyFailing >= previous.size };
+    regression = { fixed, newlyFailing, divergence: newlyFailing > 0 && newlyFailing >= previous.size };
   }
   const verdict = failures.length || unresolvedPrior.length || (rubric.paidArithmetic && numericUnchecked)
     ? "BLOCKED" : unchecked.length ? "PASS WITH NOTES" : "CLEAN";

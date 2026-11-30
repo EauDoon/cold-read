@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0, 30-11-2026
+
+A FULL case with an independently verified arithmetic discrepancy can now revise the artifact when every reader passed. The disputed calculations must be checked again against the revised bytes. The second assessment records the resolved and outstanding criteria.
+
+Operators can inspect active receipt and computation references and amend a transcription error on a current open round. The journal retains both records, the operator, reason and superseded assessment. A correction reopens a finalized assessment and requires a fresh closure reference. Existing 2.0 journals and backups retain their original fingerprints. See the [operator guide](review/cases.md).
+
 ## 2.0.0, 30-11-2026
 
 The operator case CLI persists frozen criteria, artifact versions, blind handoffs, reader receipts, independent recomputes and closure decisions in a local journal. It provides round inspection, a minimal ledger, tip verification, backups and restore into a fresh directory. See the [operator guide](review/cases.md) for migration from standalone JSON and a complete run.
