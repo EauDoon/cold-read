@@ -1,0 +1,244 @@
+#!/usr/bin/env node
+import { createHash } from "node:crypto";
+import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const format = "cold-read.local/v1";
+const lenses = ["evidence", "consistency", "style", "hostile", "names", "brief", "all"];
+const id = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+const digest = /^[a-f0-9]{64}$/;
+const hash = (s) => createHash("sha256").update(s).digest("hex");
+const json = (s) => JSON.stringify(s);
+const isText = (s) => typeof s === "string" && s.trim() !== "";
+function must(ok, message) { if (!ok) throw new Error(message); }
+function record(o, name, required, optional = []) {
+  must(o && typeof o === "object" && !Array.isArray(o), name + " must be an object");
+  for (const k of required) must(Object.hasOwn(o, k), name + " is missing " + k);
+  must(Object.keys(o).every((k) => required.includes(k) || optional.includes(k)), name + " has unknown fields");
+}
+
+export function freeze(input) {
+  record(input, "rubric", ["tier", "criteria", "lenses"], ["paidArithmetic"]);
+  const { tier, criteria, lenses: routed, paidArithmetic = false } = input;
+  must(tier === "LITE" || tier === "FULL", "tier must be LITE or FULL; DELTA needs a manual review of the earlier run");
+  must(typeof paidArithmetic === "boolean", "paidArithmetic must be boolean");
+  must(!paidArithmetic || tier === "FULL", "paid arithmetic requires FULL");
+  must(Array.isArray(criteria) && criteria.length >= 3 && criteria.length <= 6, "provide 3 to 6 criteria");
+  const normalized = criteria.map((criterion) => {
+    record(criterion, "criterion", ["id", "rule"], ["numeric"]);
+    const { id: key, rule, numeric = false } = criterion;
+    must(typeof key === "string" && id.test(key) && isText(rule), "a criterion needs a short id and a rule");
+    must(typeof numeric === "boolean", "numeric must be boolean");
+    return { id: key, rule, numeric };
+  });
+  must(new Set(normalized.map((c) => c.id)).size === normalized.length, "criterion IDs must be unique");
+  must(new Set(normalized.map((c) => c.rule.trim())).size === normalized.length, "criterion rules must be unique");
+  must(!paidArithmetic || normalized.some((c) => c.numeric), "paid arithmetic requires a numeric criterion");
+  must(Array.isArray(routed) && routed.every((x) => lenses.includes(x)), "unknown lens");
+  must(new Set(routed).size === routed.length, "lenses must be unique");
+  if (tier === "LITE") must(routed.length === 1 && routed[0] === "all", "LITE uses the all lens");
+  else must(!routed.includes("all") && routed.length >= 2, "FULL needs at least two specific lenses");
+  const rubric = { tier, paidArithmetic, criteria: normalized, lenses: [...routed] };
+  return { format, rubric, rubricId: hash(json(rubric)) };
+}
+
+function checkedFreeze(frozen) {
+  record(frozen, "frozen rubric", ["format", "rubric", "rubricId"]);
+  const current = freeze(frozen.rubric);
+  must(frozen.format === format && frozen.rubricId === current.rubricId, "rubric does not match its fingerprint");
+  return current;
+}
+
+export function packet(frozen, artifact, round, lens, request) {
+  const { rubric } = checkedFreeze(frozen);
+  must(isText(artifact), "artifact must be nonblank UTF-8 text");
+  must(round === 1 || (round === 2 && rubric.tier === "FULL"), "round is outside the local workflow limit");
+  must(rubric.lenses.includes(lens), "lens is not routed by the rubric");
+  if (lens === "brief") {
+    must(isText(request), "brief lens needs the original request");
+    return { artifact, request };
+  }
+  must(request === undefined, "only the brief lens may receive the original request");
+  return { artifact, lens, rubric: rubric.criteria.map(({ id, rule, numeric }) => ({ id, rule, numeric })) };
+}
+
+export function template(frozen, artifact, round, lens) {
+  packet(frozen, artifact, round, lens, lens === "brief" ? "validation only" : undefined);
+  const { rubric, rubricId } = checkedFreeze(frozen);
+  return {
+    rubricId, artifactId: hash(artifact), round, lens, reader: "",
+    findings: (lens === "brief" ? ["brief"] : rubric.criteria.map((c) => c.id))
+      .map((criterion) => ({ criterion, status: "UNCHECKED", note: "not yet assessed" })),
+  };
+}
+
+function receipt(item, expected, artifact, numericIds) {
+  record(item, "receipt", ["rubricId", "artifactId", "round", "lens", "reader", "findings"]);
+  for (const k of ["rubricId", "artifactId", "round", "lens"]) {
+    must(item[k] === expected[k], "receipt does not match " + k);
+  }
+  must(typeof item.reader === "string" && id.test(item.reader), "receipt needs an opaque reader ID");
+  must(Array.isArray(item.findings) && item.findings.length === expected.findings.length, "receipt needs one finding per assigned criterion");
+  const rules = new Set(expected.findings.map((f) => f.criterion));
+  for (const f of item.findings) {
+    record(f, "finding", ["criterion", "status"], ["quote", "note"]);
+    must(rules.delete(f.criterion), "finding repeats or is outside the assigned criteria");
+    must(["PASS", "FAIL", "UNCHECKED"].includes(f.status), "invalid finding status");
+    must(f.note === undefined || isText(f.note), "finding note must be nonblank text");
+    if (f.status === "FAIL") must(isText(f.quote) && artifact.includes(f.quote), "FAIL requires a verbatim artifact quote");
+    else must(f.quote === undefined, "only a FAIL includes an artifact quote");
+    if (f.status !== "PASS" || numericIds.has(f.criterion)) must(isText(f.note), "failure, unchecked, and numeric findings require a note");
+  }
+  return item;
+}
+
+export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior }) {
+  const { rubric, rubricId } = checkedFreeze(frozen);
+  must(Array.isArray(receipts) && Array.isArray(numericEvidence), "receipts and numericEvidence must be arrays");
+  const expected = new Map(rubric.lenses.map((lens) => [lens, template(frozen, artifact, round, lens)]));
+  const artifactId = hash(artifact);
+  if (round === 1) must(prior === undefined, "prior review is only allowed for round 2");
+  else {
+    record(prior, "prior review", ["format", "rubricId", "artifactId", "tier", "round", "verdict", "readers", "received", "required", "failures", "unchecked", "regression"]);
+    must(prior.format === format && prior.rubricId === rubricId && prior.round === 1 && prior.tier === "FULL" &&
+      prior.verdict === "BLOCKED" && Array.isArray(prior.failures) && prior.failures.length > 0 &&
+      Array.isArray(prior.received) && prior.received.length === rubric.lenses.length &&
+      rubric.lenses.every((lens) => prior.received.includes(lens)), "round 2 requires a completed first-round report with a quoted failure");
+    must(prior.failures.every((f) => f && expected.has(f.lens) &&
+      expected.get(f.lens).findings.some(({ criterion }) => criterion === f.criterion) && isText(f.quote) && isText(f.note)) &&
+      new Set(prior.failures.map((f) => json([f.lens, f.criterion]))).size === prior.failures.length,
+    "prior review has invalid failures");
+    must(typeof prior.artifactId === "string" && digest.test(prior.artifactId) && prior.artifactId !== artifactId, "round 2 requires revised artifact text");
+    must(Array.isArray(prior.readers) && prior.readers.length === rubric.lenses.length &&
+      prior.readers.every((reader) => typeof reader === "string" && id.test(reader)) &&
+      new Set(prior.readers.map((reader) => reader.toLowerCase())).size === prior.readers.length, "prior review has invalid reader IDs");
+  }
+  const numericIds = new Set(rubric.criteria.filter((c) => c.numeric).map((c) => c.id));
+  const seen = new Set();
+  const readers = new Set();
+  const priorIds = new Set((prior?.readers ?? []).map((reader) => reader.toLowerCase()));
+  const failures = [];
+  const unchecked = [];
+  for (const item of receipts) {
+    must(expected.has(item?.lens) && !seen.has(item.lens), "unexpected or duplicate receipt lens");
+    const valid = receipt(item, expected.get(item.lens), artifact, numericIds);
+    const readerKey = valid.reader.toLowerCase();
+    must(!readers.has(readerKey) && !priorIds.has(readerKey), "each lens and round needs a fresh reader ID");
+    readers.add(readerKey);
+    seen.add(valid.lens);
+    for (const { criterion, status, quote, note } of valid.findings) {
+      if (status === "FAIL") failures.push({ lens: valid.lens, criterion, quote, note });
+      if (status === "UNCHECKED") unchecked.push({ lens: valid.lens, criterion, note });
+    }
+  }
+  for (const lens of expected.keys()) if (!seen.has(lens)) unchecked.push({ lens, note: "missing reader receipt" });
+  const closed = new Set();
+  for (const evidence of numericEvidence) {
+    record(evidence, "numeric evidence", ["criterion", "artifactId", "executionId", "note"]);
+    must(numericIds.has(evidence.criterion) && !closed.has(evidence.criterion), "unexpected or duplicate numeric evidence");
+    must(evidence.artifactId === artifactId, "numeric evidence refers to a different artifact");
+    must(typeof evidence.executionId === "string" && id.test(evidence.executionId) && isText(evidence.note), "numeric evidence needs an operator run ID and note");
+    closed.add(evidence.criterion);
+  }
+  for (const criterion of numericIds) if (!closed.has(criterion)) unchecked.push({ criterion, note: "no operator recompute recorded" });
+  const numericUnchecked = unchecked.some((f) => numericIds.has(f.criterion) || (!f.criterion && f.lens !== "brief"));
+  const verdict = failures.length || (rubric.paidArithmetic && numericUnchecked) ? "BLOCKED"
+    : unchecked.length ? "PASS WITH NOTES" : "CLEAN";
+  const order = (a, b) => json(a) < json(b) ? -1 : json(a) > json(b) ? 1 : 0;
+  const findingKey = (f) => json([f.lens, f.criterion]);
+  let regression = null;
+  if (prior) {
+    const previous = new Set(prior.failures.map(findingKey));
+    const current = new Set(failures.map(findingKey));
+    const newlyFailing = [...current].filter((key) => !previous.has(key)).length;
+    // Disappearance from FAIL is not a proven fix if the new reader did not check it.
+    const nowUnchecked = new Set(unchecked.map(findingKey));
+    const fixed = [...previous].filter((key) => !current.has(key) && !nowUnchecked.has(key) &&
+      seen.has(JSON.parse(key)[0])).length;
+    regression = { fixed, newlyFailing, divergence: newlyFailing >= previous.size };
+  }
+  return {
+    format, rubricId, artifactId, tier: rubric.tier, round, verdict,
+    readers: [...readers].sort(), received: [...seen].sort(), required: [...expected.keys()].sort(),
+    failures: failures.sort(order), unchecked: unchecked.sort(order), regression,
+  };
+}
+
+export function ledger(report) {
+  return Object.fromEntries(["format", "rubricId", "artifactId", "tier", "round", "verdict"]
+    .map((k) => [k, report[k]]).concat([["failures", report.failures.length], ["unchecked", report.unchecked.length]]));
+}
+
+function readText(path) {
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  const limit = 5 * 1024 * 1024;
+  try {
+    const stat = fstatSync(fd);
+    must(stat.isFile() && stat.size <= limit, "each input must be a regular file no larger than 5 MiB");
+    const data = Buffer.alloc(stat.size + 1);
+    let offset = 0;
+    while (offset < data.length) {
+      const n = readSync(fd, data, offset, data.length - offset, null);
+      if (!n) break;
+      offset += n;
+    }
+    must(offset === stat.size, "input size changed while reading");
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data.subarray(0, offset));
+  } finally {
+    closeSync(fd);
+  }
+}
+function readJson(path) { return JSON.parse(readText(path)); }
+const usage = `Usage:
+  node scripts/review.mjs freeze --rubric rubric.json
+  node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
+  node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence
+  node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
+Options: packet --request brief.txt; assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
+
+export function cli(argv) {
+  const [command, ...args] = argv;
+  if (!command || command === "--help" || command === "-h") return { help: usage, exit: 0 };
+  const commandOptions = {
+    freeze: ["rubric"],
+    packet: ["frozen", "artifact", "round", "lens", "request"],
+    template: ["frozen", "artifact", "round", "lens"],
+    assess: ["frozen", "artifact", "round", "receipts", "numeric-evidence", "prior", "ledger", "require-clean"],
+  };
+  must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
+  const options = Object.fromEntries(commandOptions[command].map((key) => [key, { type: ["ledger", "require-clean"].includes(key) ? "boolean" : "string" }]));
+  const { values } = parseArgs({ args, options });
+  const required = (key) => {
+    must(isText(values[key]), "missing --" + key);
+    return values[key];
+  };
+  if (command === "freeze") return { output: freeze(readJson(required("rubric"))), exit: 0 };
+  const frozen = readJson(required("frozen"));
+  const artifact = readText(required("artifact"));
+  const roundString = required("round");
+  must(roundString === "1" || roundString === "2", "--round must be 1 or 2");
+  const round = Number(roundString);
+  if (command === "packet") {
+    const path = values.request;
+    return { output: packet(frozen, artifact, round, required("lens"), path ? readText(path) : undefined), exit: 0 };
+  }
+  if (command === "template") return { output: template(frozen, artifact, round, required("lens")), exit: 0 };
+  const report = assess({
+    frozen, artifact, round, receipts: readJson(required("receipts")),
+    numericEvidence: values["numeric-evidence"] ? readJson(values["numeric-evidence"]) : undefined,
+    prior: values.prior ? readJson(values.prior) : undefined,
+  });
+  return { output: values.ledger ? ledger(report) : report, exit: report.verdict === "BLOCKED" || (values["require-clean"] && report.verdict !== "CLEAN") ? 2 : 0 };
+}
+
+try {
+  if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    const result = cli(process.argv.slice(2));
+    console.log(result.help ?? JSON.stringify(result.output, null, 2));
+    process.exitCode = result.exit;
+  }
+} catch (error) {
+  console.error("cold-read:", error instanceof SyntaxError ? "invalid JSON input" : error.message);
+  process.exitCode = 1;
+}

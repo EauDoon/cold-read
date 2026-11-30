@@ -102,8 +102,17 @@ def check_references(skill_dir, skill_md, errors):
     if not rules_path.is_file() or not section:
         errors.append("SKILL.md section 6a or references/loop-rules.md is missing")
         return
-    compact = {rule_key(m) for m in BOLD_RULE_RE.findall(section.group(1))}
-    full = {rule_key(m) for m in BOLD_RULE_RE.findall(rules_path.read_text(encoding="utf-8"))}
+    paired = []
+    for name, body in [("SKILL.md section 6a", section.group(1)),
+                       ("references/loop-rules.md", rules_path.read_text(encoding="utf-8"))]:
+        keys = set()
+        for match in BOLD_RULE_RE.findall(body):
+            key = rule_key(match)
+            if key in keys:
+                errors.append(f"{name} has duplicate loop rule key '{key}'")
+            keys.add(key)
+        paired.append(keys)
+    compact, full = paired
     for key in sorted(compact - full):
         errors.append(f"loop rule '{key}' is in SKILL.md section 6a but not in references/loop-rules.md")
     for key in sorted(full - compact):

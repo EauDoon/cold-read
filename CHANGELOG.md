@@ -4,6 +4,7 @@
 
 Fixed
 
+* The package checker now rejects duplicate loop rule keys rather than silently collapsing them.
 * Explainer page: the five lens rows stayed dimmed, and on a narrow screen their descriptions stayed hidden, when WebGL or JavaScript was not available. Only the 3D scene script lights a row, so the rows now dim only once that script runs.
 * Explainer page: the install snippet ran `cp -r` into `~/.claude/skills/` without creating it, which fails on a machine with no skills folder. It now runs `mkdir -p` first, as the README does.
 * Explainer page: the DELTA tier said only the change is read again. It now names what SKILL.md reruns: the change, time-sensitive claims, the brief lens and every numeric script.
@@ -13,6 +14,7 @@ Fixed
 
 Added
 
+* A local review workbench for rubric locking, blind reader input, receipt validation, numeric closure, verdicts, fresh-reader checks, regression visibility, and minimal audit records.
 * A skip link on the explainer page, so a keyboard user can pass the header.
 * `evals/page.test.mjs`: static tests for the explainer page that run in `npm test`. They cover the fixes above and check that every module the page imports is in `docs/`.
 
