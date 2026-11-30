@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.0, 30-11-2026
+
+Operators can now compare two separately pinned, closed review cases. The offline workbench checks their artifact, rubric, brief, history and reader labels before exposing any comparison rows. A portable packet carries fingerprints, outcomes and discrepancy codes. An operator can fill the worksheet, record an evidence-backed disposition for each flagged row and verify the result against restored source journals. See the [reconciliation guide](review/reconciliation.md). The 2.1 case journal format is unchanged.
+
 ## 2.1.0, 30-11-2026
 
 A FULL case with an independently verified arithmetic discrepancy can now revise the artifact when every reader passed. The disputed calculations must be checked again against the revised bytes. The second assessment records the resolved and outstanding criteria.
