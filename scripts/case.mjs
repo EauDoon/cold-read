@@ -1,20 +1,21 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { append, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
-import { current, equal, exportLedger, handoff, hash, preview, requireCase, summary } from "./case-model.mjs";
+import { current, equal, exportLedger, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens"],
-  receipt: ["file"], evidence: ["file"], preview: [], assess: [], close: ["file"],
+  upgrade: [], records: [], correct: ["file"], receipt: ["file"], evidence: ["file"], preview: [], assess: [], close: ["file"],
   status: [], history: [], inspect: ["round"], ledger: [], audit: [], backup: ["file"], restore: ["file"]
 };
 const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   init --case NEW --rubric FILE [--request FILE]
   version --case DIR --artifact FILE
   handoff|template --case DIR --lens LENS
-  receipt|evidence|close --case DIR --file FILE
-  preview|assess|status|history|ledger|audit --case DIR
+  receipt|evidence|correct|close --case DIR --file FILE
+  preview|assess|records|status|history|ledger|audit --case DIR
   inspect --case DIR --round 1|2
+  upgrade --case DIR (for an affected open 2.0 round)
   backup --case DIR --file NEW
   restore --case NEW --file BACKUP [--expect-tip DIGEST]
 All existing-case operations accept --expect-tip DIGEST. Save the audit tip separately.
@@ -47,6 +48,9 @@ function run([command, ...args]) {
   requireCase(!expected || snapshot.tip === expected, "case tip differs from expected tip");
   const { state } = snapshot;
   const save = (kind, data) => append(dir, snapshot, kind, data);
+  if (needsUpgrade(state)) {
+    requireCase(["upgrade", "status", "records", "history", "inspect", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
+  }
   switch (command) {
     case "status": return { tip: snapshot.tip, ...summary(state) };
     case "audit": return { verified: true, events: snapshot.events.length, tip: snapshot.tip };
@@ -61,8 +65,19 @@ function run([command, ...args]) {
       backup(dir, snapshot, required("file"));
       return { tip: snapshot.tip, events: snapshot.events.length };
     case "ledger": return exportLedger(state);
+    case "upgrade":
+      if (!current(state).migration) save("upgrade", {});
+      break;
+    case "records": return records(current(state));
+    case "correct": {
+      const change = jsonFile("file");
+      const v = current(state);
+      requireCase(!state.closure, "case is closed");
+      if (v.corrections?.at(-1)?.changeId !== hash(JSON.stringify(change))) save("correct", change);
+      break;
+    }
     case "version":
-      save("version", { artifact: readText(required("artifact")) });
+      save(state.versions.length ? "revise" : "version", { artifact: readText(required("artifact")) });
       break;
     case "handoff":
     case "template": {

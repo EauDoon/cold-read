@@ -215,6 +215,12 @@ with a quote. On a FULL pass a single evaluator is not enough.
 Fix the FAILs. Only the FAILs. Do not improve things nobody flagged; that is a
 new draft, and it invalidates the round.
 
+A verified calculation that differs from the draft can open a FULL second round
+even when every reader passed. Check each disputed figure again on the changed
+artifact using a new operator run. If the operator transcribed the evidence
+incorrectly, record an attributed correction on the same draft, retain the old
+record and assess again before closure.
+
 ### 6. Second round, then stop
 
 Re-read once: go back to step 3 with a fresh evaluator. Stop at whichever comes first:
