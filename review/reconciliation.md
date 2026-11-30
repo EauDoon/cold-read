@@ -107,3 +107,41 @@ A successful resolution replay establishes that the adjudication matches both pi
    An exact replay reports `receiptVerified: true` and the original status, including exit 2 for an accurately reproduced challenge. Exit 1 means the command failed, for example because a retained ID differs, an input is unsafe or the current holdings no longer reproduce the receipt. A recovered set of identical bytes reproduces the same receipt ID even under different local filenames.
 
 The check identifies byte equality for the files actually presented. The operator evaluates whether those files support the decision, checks the attestation's authorship through a trusted channel and retains the originals. A digest or receipt alone cannot reconstruct a missing file. Use an immutable snapshot if the entire evidence set needs an externally enforced point-in-time guarantee.
+
+## Respond to an evidence challenge
+
+A receiving operator may have a challenged receipt, a replacement worksheet and a new adjudication supported by that worksheet. The follow-up binds these records together without rewriting either case or decision. It also works when the original bytes were recovered and the original adjudication still applies. Use a new output path for each plan or response.
+
+1. Retain the original resolution, its two case tips and the expected challenge receipt ID through a trusted channel. The historical receipt must record a discrepancy, missing file or deferred row. The CLI checks the receipt's structure and row attribution against the original resolution. The old receipt describes a past observation. Replaying it does not independently reobserve the old files.
+2. Prepare and pin a successor resolution against the same comparison. For simple byte recovery, use the original resolution and its ID again. For a corrected adjudication, use the existing worksheet and resolve workflow. Keep each previously matched use's action and reference unchanged. Select the successor's inventory and independently held files.
+3. Generate the exact statement bytes. The Bash variables below use the original resolution flags in `pinned` from the previous section. Set `challenge_id` and `successor_id` from separately retained records.
+
+   ```bash
+   follow=("${pinned[@]}" --challenge "$work/challenge.json" --challenge-id "$challenge_id"
+           --successor "$work/successor.json" --successor-id "$successor_id"
+           --inventory "$work/successor-inventory.json" --dir "$successor_holdings")
+   node scripts/reconcile.mjs followup-plan "${follow[@]}" --out "$work/statement.json"
+   ```
+
+   Read the statement before signing. It names the original challenge and both decisions by fingerprint. For each affected use it shows the old and current actions, expected and observed file fingerprints, and the outcome. A recovered original file is `restored`, a verified change of evidence is `replaced`, and a previously deferred row with checked evidence is `completed`. Unresolved uses are `pending`. A newly missing or changed file that previously matched is a `new-exception`. Either condition keeps the statement `open`. A fully addressed challenge can still have a successor disposition of `hold`.
+
+4. Have the responsible operator review and sign the **exact plan file bytes**, including its final newline, outside cold-read. Use an approved Ed25519 signer. Keep the public key's SHA-256 fingerprint (SPKI DER encoding) independently of the response. If the signer supplied a raw 64-byte signature, convert it to base64 text, for example with `openssl base64 -A -in statement.sig -out statement.sig.b64`. The CLI takes a PEM public key and a base64 signature. The signing key stays with the operator.
+
+   ```bash
+   signer=(--public-key "$public_key_pem" --key-id "$trusted_key_id")
+   node scripts/reconcile.mjs followup-record "${follow[@]}" "${signer[@]}" \
+     --signature "$work/statement.sig.b64" --out "$work/response.json"
+   ```
+
+   The CLI rebuilds the plan from the source records and the current evidence files before accepting the signature. Its `statementId` equals `sha256sum` of the exact plan file. Retain the returned `responseId` independently. If the files changed while the operator was reviewing the plan, generate a new plan and have the operator review it again.
+
+5. Verify the response against the separately retained response ID, public-key fingerprint, source pins and successor holdings.
+
+   ```bash
+   node scripts/reconcile.mjs followup-verify "${follow[@]}" "${signer[@]}" \
+     --response "$work/response.json" --response-id "$response_id"
+   ```
+
+   Exit 0 means the response records an addressed challenge. Exit 2 means the command produced or verified an open response that still needs work. Exit 1 means verification or an input failed. Preserve open responses, restore the evidence, then produce a new plan at a new path. The original receipt, standalone signed response and restored copies of both pinned journals can be retained without exposing source documents or local filenames in the response. To reproduce a response later you also need both pinned adjudications, the historical challenge receipt, the pinned public key and the successor holdings represented in its statement.
+
+The signature establishes control of the corresponding signing key for those exact bytes. The verifier determines who controlled that key and whether they had authority to decide. A valid signature supplies no independent timestamp, key revocation check, authorization decision or guarantee that the underlying worksheet is correct.

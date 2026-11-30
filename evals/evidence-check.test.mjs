@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, verify as verifySignature } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -205,5 +205,164 @@ test("unmapped, deferred, and invalid holdings are distinct and invalid inventor
   invoke("reconcile", "evidence-request", [...staleSources, ...c.resolution], 1);
   c.check("bad-resolution-id", 1, [...c.resolution.slice(0, 3), "1".repeat(64)]);
   assert.equal(existsSync(c.path("bad-resolution-id")), false);
+  c.audit();
+});
+
+function followupFixture(t) {
+  const c = sealedPair(t);
+  const corrected = Buffer.from(worksheetBytes);
+  corrected[corrected.length - 1] ^= 1;
+  const changedRef = digest(corrected);
+  const stable = Buffer.from("PRIVATE_OTHER_CHECK");
+  const stableRef = digest(stable);
+  const packet = c.read("packet.json");
+  const form = invoke("reconcile", "worksheet", ["--packet", c.path("packet.json"), "--expect-id", packet.packetId]);
+  const firstItems = form.items.map(({row}) => ({row, action: "independent-check", evidenceRef: row === "all.1" ? evidenceRef : stableRef}));
+  function adjudicate(name, items) {
+    const decision = {...form, disposition: "reviewed", operatorRef, items};
+    const r = c.run("resolve", ["--packet", c.path("packet.json"), "--expect-id", packet.packetId,
+      "--decision", c.put(name + "-decision", decision), "--out", c.path(name)]);
+    return { file: c.path(name), id: r.resolutionId };
+  }
+  const original = adjudicate("parent", firstItems);
+  const originalArgs = ["--file", original.file, "--expect-id", original.id];
+  const successorItems = firstItems.map((item) => item.row === "all.1" ? {...item, evidenceRef: changedRef} : item);
+  const successor = adjudicate("successor", successorItems);
+  function inventory(resolution, name) {
+    const request = c.run("evidence-request", ["--file", resolution.file, "--expect-id", resolution.id]);
+    const inventory = request.inventory;
+    const names = new Map([[operatorRef, "private-operator"], [stableRef, "private-other"], [changedRef, "private-sheet"], [evidenceRef, "private-sheet"]]);
+    inventory.files = inventory.files.map(({ref}) => ({ref, name: names.get(ref)}));
+    return ["--inventory", c.put(name, inventory), "--dir", c.path("holdings")];
+  }
+  const parentInventory = inventory(original, "parent-inventory");
+  const successorInventory = inventory(successor, "successor-inventory");
+  writeFileSync(c.holding("private-operator"), attestation);
+  writeFileSync(c.holding("private-other"), stable);
+  writeFileSync(c.holding("private-sheet"), corrected);
+  c.run("evidence-check", [...originalArgs, ...parentInventory, "--out", c.path("exception")], 2);
+  const exception = c.read("exception");
+  assert.equal(exception.status, "challenged");
+  assert.deepEqual(exception.observations.find((r) => r.status === "different").uses, ["all.1"]);
+  function inputs(resolution = successor, holdings = successorInventory) {
+    return [...originalArgs, "--challenge", c.path("exception"), "--challenge-id", exception.receiptId,
+      "--successor", resolution.file, "--successor-id", resolution.id, ...holdings];
+  }
+  function plan(args, name, code = 0) {
+    return c.run("followup-plan", [...args, "--out", c.path(name)], code);
+  }
+  function signer(label) {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const id = digest(publicKey.export({ format: "der", type: "spki" }));
+    const keyArgs = ["--public-key", c.put(label + "-public.pem", publicKey.export({format: "pem", type: "spki"})), "--key-id", id];
+    function signature(statementFile, filename) {
+      const bytes = readFileSync(c.path(statementFile));
+      const signature = sign(null, bytes, privateKey);
+      // Independently verify the bytes this test signs, outside the application.
+      assert.ok(verifySignature(null, bytes, publicKey, signature));
+      return c.put(filename, signature.toString("base64"));
+    }
+    return { id, keyArgs, signature };
+  }
+  return { ...c, original, successor, corrected, changedRef, stableRef, firstItems, successorItems,
+    adjudicate, inventory, parentInventory, originalArgs, exception, inputs, plan, signer };
+}
+
+test("a signed followup binds the original exception, revised decision, holdings and independently pinned public key", (t) => {
+  const c = followupFixture(t);
+  const args = c.inputs();
+  const summary = c.plan(args, "statement");
+  const statement = c.read("statement");
+  assert.equal(summary.statementId, digest(readFileSync(c.path("statement"))));
+  assert.equal(statement.status, "addressed");
+  assert.equal(statement.originalResolutionId, c.original.id);
+  assert.equal(statement.challengeReceiptId, c.exception.receiptId);
+  assert.equal(statement.successorResolutionId, c.successor.id);
+  const row = statement.uses.find((v) => v.use === "all.1");
+  assert.equal(row.outcome, "replaced");
+  assert.equal(row.beforeRef, evidenceRef);
+  assert.equal(row.afterRef, c.changedRef);
+  const signer = c.signer("team-one");
+  const signature = signer.signature("statement", "signature");
+  const record = (args, keyArgs, sig, dest, code) => c.run("followup-record",
+    [...args, ...keyArgs, "--signature", sig, "--out", c.path(dest)], code);
+  const response = record(args, signer.keyArgs, signature, "response");
+  const stored = c.read("response");
+  assert.equal(stored.responseId, response.responseId);
+  assert.equal(stored.keyId, signer.id);
+  assert.equal(stored.statementId, summary.statementId);
+  assert.deepEqual(stored.statement, statement);
+  assert.equal(statSync(c.path("response")).mode & 0o777, 0o600);
+  assert.doesNotMatch(JSON.stringify(stored), /PRIVATE_|private-operator|private-sheet|BEGIN (?:PUBLIC|PRIVATE) KEY|cold-evidence-/);
+  const check = (args, keyArgs, file = "response", pin = response.responseId, code = 0) =>
+    c.run("followup-verify", [...args, ...keyArgs, "--response", c.path(file), "--response-id", pin], code);
+  check(args, signer.keyArgs);
+
+  const otherKey = c.signer("team-two");
+  check(args, otherKey.keyArgs, "response", response.responseId, 1);
+  check(args, [...signer.keyArgs.slice(0, 3), otherKey.id], "response", response.responseId, 1);
+  const wrongSignature = otherKey.signature("statement", "wrong-signature");
+  record(args, signer.keyArgs, wrongSignature, "wrong-record", 1);
+  assert.equal(existsSync(c.path("wrong-record")), false);
+  c.put("modified-statement", {...statement, status:"open"});
+  record(args, signer.keyArgs, signer.signature("modified-statement", "altered-signature"), "altered-record", 1);
+
+  const alteredHistory = structuredClone(c.exception);
+  alteredHistory.observations[0].observedRef = null;
+  c.put("altered-challenge", alteredHistory);
+  const historyArgs = [...args];
+  historyArgs[historyArgs.indexOf("--challenge") + 1] = c.path("altered-challenge");
+  c.plan(historyArgs, "untrusted-plan", 1);
+  assert.equal(existsSync(c.path("untrusted-plan")), false);
+
+  const swapped = [...args];
+  swapped[1] = c.successor.file;
+  swapped[3] = c.successor.id;
+  swapped[swapped.indexOf("--successor") + 1] = c.original.file;
+  swapped[swapped.indexOf("--successor-id") + 1] = c.original.id;
+  check(swapped, signer.keyArgs, "response", response.responseId, 1);
+  c.put("response-edited", { ...stored, statement: {...statement, challengeReceiptId: "0".repeat(64)} });
+  check(args, signer.keyArgs, "response-edited", response.responseId, 1);
+  check(args, signer.keyArgs, "response", "0".repeat(64), 1);
+
+  writeFileSync(c.holding("private-sheet"), worksheetBytes);
+  check(args, signer.keyArgs, "response", response.responseId, 1);
+  writeFileSync(c.holding("private-sheet"), c.corrected);
+  check(args, signer.keyArgs);
+  c.audit();
+});
+
+test("restoration, open issues and new exceptions remain distinct, and unaffected row decisions stay pinned", (t) => {
+  const c = followupFixture(t);
+  const originalArgs = c.inputs(c.original, c.parentInventory);
+  rmSync(c.holding("private-sheet"));
+  c.plan(originalArgs, "pending", 2);
+  const pending = c.read("pending");
+  assert.equal(pending.status, "open");
+  assert.equal(pending.uses.find((u) => u.use === "all.1").outcome, "pending");
+  const witness = c.signer("pending-key");
+  const sig = witness.signature("pending", "pending-sig");
+  const signedPending = c.run("followup-record", [...originalArgs, ...witness.keyArgs, "--signature", sig, "--out", c.path("pending-response")], 2);
+  c.run("followup-verify", [...originalArgs, ...witness.keyArgs, "--response", c.path("pending-response"), "--response-id", signedPending.responseId], 2);
+
+  writeFileSync(c.holding("private-sheet"), worksheetBytes);
+  c.plan(originalArgs, "restored");
+  const restored = c.read("restored");
+  assert.equal(restored.status, "addressed");
+  assert.equal(restored.successorResolutionId, c.original.id);
+  assert.equal(restored.uses.find((u) => u.use === "all.1").outcome, "restored");
+
+  rmSync(c.holding("private-other"));
+  c.plan(originalArgs, "new-exception", 2);
+  const newlyOpen = c.read("new-exception");
+  assert.equal(newlyOpen.status, "open");
+  assert.ok(newlyOpen.uses.some((u) => u.use === "assessment" && u.outcome === "new-exception"));
+  assert.equal(newlyOpen.uses.find((u) => u.use === "all.1").outcome, "restored");
+
+  // An otherwise valid decision changed the unaffected assessment row.
+  const changed = c.successorItems.map((item) => item.row === "assessment" ? { ...item, action: "use-left" } : item);
+  const substitution = c.adjudicate("unrelated-edit", changed);
+  c.plan(c.inputs(substitution, c.inventory(substitution, "invalid-inventory")), "invalid-statement", 1);
+  assert.equal(existsSync(c.path("invalid-statement")), false);
   c.audit();
 });
