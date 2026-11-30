@@ -60,3 +60,50 @@ node scripts/reconcile.mjs verify \
 ```
 
 Verification also accepts a comparison packet with its expected packet ID. It replays the local cases and compares the complete output. Source journals and adjudication evidence should remain separately backed up. Exit 2 from `prepare` means the written packet records an ineligible pair. Exit 1 reports a failed command, including a stale pin or an existing destination. A successful `verify` means the exported material matches the supplied trusted pins and retained source journals.
+
+## Check the evidence held by another operator
+
+A successful resolution replay establishes that the adjudication matches both pinned case journals. An adjudication can still cite a worksheet that is missing or whose bytes have changed. A receiving operator can check the actual files by following these steps. The two source journals and the resolution from version 2.2 work directly.
+
+1. **Request the evidence.** Obtain both audit tips and the expected resolution ID independently. From a Bash shell, set the variables as in the verification example above. Use these arguments for the rest of the check.
+
+   ```bash
+   pinned=(--left "$left_case" --left-tip "$left_tip"
+           --right "$right_case" --right-tip "$right_tip"
+           --file "$work/resolution.json" --expect-id "$resolution_id")
+   node scripts/reconcile.mjs evidence-request "${pinned[@]}" > "$work/request.json"
+   jq '.inventory' "$work/request.json" > "$work/inventory.json"
+   ```
+
+   The request lists each distinct SHA-256 reference and the rows that cite it. The `operator` entry identifies the operator attestation referenced by the resolution. A single retained file may support multiple rows. Deferred rows have no evidence reference and stay explicitly deferred. The template initially uses the digest as the filename.
+
+2. **Select independently held files.** In the local inventory, replace each `name` with its actual filename inside a directory of your choosing. Keep the reference digest and resolution ID unchanged. If a file is unavailable, omit that inventory entry or leave its expected filename in place. Each name must be a single ordinary filename. Choose a directory of stable, regular files. Symbolic links, device files, directories and nested paths are rejected. The limits are 64 MiB per file and 256 MiB per check.
+
+3. **Compare the bytes.** No text normalization, decompression or code execution is performed. A PDF or a spreadsheet is hashed as an opaque file.
+
+   ```bash
+   held=(--inventory "$work/inventory.json" --dir "$evidence_directory")
+   node scripts/reconcile.mjs evidence-check "${pinned[@]}" "${held[@]}" --out "$work/receipt.json"
+   ```
+
+   Keep the receipt ID separately. In each observation, `ref` is the cited fingerprint and `observedRef` is the fingerprint of the actual bytes, or null if unavailable. The `uses` array identifies the affected rows. The receipt includes neither filenames nor file contents. A fingerprint can still identify a known document, including a wrong file accidentally presented as evidence.
+
+   | Overall status | What the operator observed | Exit |
+   | --- | --- | --- |
+   | `matched` | Every cited file matched and every row has a recorded disposition with evidence. | 0 |
+   | `challenged` | At least one held file had different bytes. Inspect each affected row. | 2 |
+   | `incomplete` | At least one cited file was missing, with no observed mismatches. | 2 |
+   | `deferred` | Available files matched, but the adjudication explicitly deferred one or more rows. | 2 |
+
+   If several conditions occur together, the receipt retains every observation and deferred row. The overall status gives mismatches priority, followed by missing files and deferred rows. The source disposition remains part of the receipt. Matching files for a held adjudication do not grant a release.
+
+4. **Recover and verify.** Keep a challenged or incomplete receipt before replacing any file. Use a fresh output path for each new check. Once the original evidence has been recovered, verify an earlier receipt against the current set of files.
+
+   ```bash
+   node scripts/reconcile.mjs evidence-verify "${pinned[@]}" "${held[@]}" \
+     --receipt "$work/receipt.json" --receipt-id "$receipt_id"
+   ```
+
+   An exact replay reports `receiptVerified: true` and the original status, including exit 2 for an accurately reproduced challenge. Exit 1 means the command failed, for example because a retained ID differs, an input is unsafe or the current holdings no longer reproduce the receipt. A recovered set of identical bytes reproduces the same receipt ID even under different local filenames.
+
+The check identifies byte equality for the files actually presented. The operator evaluates whether those files support the decision, checks the attestation's authorship through a trusted channel and retains the originals. A digest or receipt alone cannot reconstruct a missing file. Use an immutable snapshot if the entire evidence set needs an externally enforced point-in-time guarantee.
