@@ -1,0 +1,62 @@
+# Reconcile independent closed reviews
+
+Two operators can finish reviews of the same draft and reach different decisions. Use the offline reconciliation CLI to compare the evidence they actually recorded. It reads two closed case journals. It writes a comparison packet or an adjudication record to a new file outside the journals. It performs no delivery or network operation.
+
+## Prepare the handoff
+
+Keep both journals in private storage. Obtain each closure's audit tip through the trusted handoff used for that case. Confirm which source is left and which is right. A copy of the same case, including a restored backup, cannot serve as the independent second source. Use `node scripts/case.mjs audit --case DIR --expect-tip SHA` to check a local journal against its separately retained tip.
+
+```sh
+node scripts/reconcile.mjs prepare \
+  --left "$left_case" --left-tip "$left_tip" \
+  --right "$right_case" --right-tip "$right_tip" \
+  --out "$work/comparison.json"
+```
+
+Keep the returned `packetId` separately. Provide the recipient with the packet and its expected ID through your chosen channels. A recipient can draft a worksheet with only these two inputs.
+
+The packet includes source lineage, audit, artifact, rubric, brief and assessment fingerprints. The case journal tip commits to the accepted receipts, evidence, corrections and operator decision. Treat the fingerprints as sensitive if a draft is predictable. Source paths, reader identities, artifact text, custom criterion names, notes, numerical results and failure quotes stay in the original cases.
+
+## Read the comparison
+
+| Status | Operator action |
+| --- | --- |
+| `not-comparable` | Read the reason codes. Check the source selection and request a comparable independent review if needed. The packet has zero comparison rows. |
+| `needs-review` | Inspect the flagged rows against the retained evidence and document a disposition for each. |
+| `aligned` | All included rows have matching, complete outcomes and both source decisions permit release. The operator can record a reviewed comparison with an empty item list. |
+
+Comparison requires the same exact artifact, frozen rubric, routed brief and final round. Two second rounds also need the same starting artifact, first-round failed checks and quotes, and disputed numeric criteria and result strings. A brief can only be compared when the cases actually recorded it. A shared originating journal event or any shared reader label, including in an earlier round, makes the pair ineligible. Labels are compared case-insensitively. The operator verifies real-world identities, independence and evidence quality separately.
+
+A row such as `evidence.2` refers to the second criterion in the frozen rubric for the evidence lens. `brief.1` covers the reader's brief assessment. `numeric.2` compares the operator computations for the second criterion. Use `case.mjs inspect` on each original case to investigate. Different outcome codes, missing checks, adverse findings, different failure quotes and distinct numeric result strings are flagged separately. Different numeric formatting can therefore require a look even when values are equivalent. PASS notes and calculation methods are not compared for semantic equivalence. `assessment` and `decision` capture the source verdicts and operator closures.
+
+## Record an adjudication
+
+```sh
+node scripts/reconcile.mjs worksheet \
+  --packet "$work/comparison.json" --expect-id "$packet_id" > "$work/decision.json"
+```
+
+Set `operatorRef` to the SHA-256 fingerprint of a separately retained operator attestation. For each flagged row, choose `use-left`, `use-right`, or `independent-check` and set `evidenceRef` to the SHA-256 fingerprint of the supporting evidence. Keep identifying notes and supporting material in your private records. A fingerprint lets someone compare retained bytes later. It does not authenticate their author. If an item needs further investigation, use `defer` with a null evidence reference and keep the disposition at `hold`. Use `reviewed` after all rows have evidence-backed dispositions. The comparison decision leaves each original case's release or hold decision intact.
+
+```sh
+node scripts/reconcile.mjs resolve \
+  --left "$left_case" --left-tip "$left_tip" \
+  --right "$right_case" --right-tip "$right_tip" \
+  --packet "$work/comparison.json" --expect-id "$packet_id" \
+  --decision "$work/decision.json" --out "$work/resolution.json"
+```
+
+Record the returned `resolutionId` separately. The resolver rebuilds the comparison before accepting the worksheet. A stale or swapped source, edited packet, missing item or duplicate item fails. Free-form fields are rejected. A later operator can write a new resolution to a fresh file and keep both fingerprints. Each records an adjudication of the specific pinned packet.
+
+## Verify or recover
+
+Restore a missing source with the case backup command and the original independently retained tip. Directory paths may change. Keep the left and right source assignments unchanged. Recreate a lost packet with `prepare` and compare its ID to the retained `packetId`. To recover a lost resolution, use the retained worksheet as well as the same packet and journals. The same inputs produce the same resolution ID. A digest by itself cannot recover lost evidence.
+
+```sh
+node scripts/reconcile.mjs verify \
+  --left "$left_case" --left-tip "$left_tip" \
+  --right "$right_case" --right-tip "$right_tip" \
+  --file "$work/resolution.json" --expect-id "$resolution_id"
+```
+
+Verification also accepts a comparison packet with its expected packet ID. It replays the local cases and compares the complete output. Source journals and adjudication evidence should remain separately backed up. Exit 2 from `prepare` means the written packet records an ineligible pair. Exit 1 reports a failed command, including a stale pin or an existing destination. A successful `verify` means the exported material matches the supplied trusted pins and retained source journals.

@@ -173,7 +173,7 @@ All three commands run in CI on every push to `main` and every pull request. The
 
 ## Offline review workbench
 
-For durable reviews, follow the [operator case guide](review/cases.md) to keep versions, handoffs, closing evidence and backups together.
+For durable reviews, follow the [operator case guide](review/cases.md) to keep versions, handoffs, closing evidence and backups together. When independent cases cover the same draft, use the [reconciliation guide](review/reconciliation.md) to identify differing outcomes, record a decision and verify it against both original journals.
 
 Use the [stateless review CLI](review/README.md) to freeze a rubric, create an input packet for each reader, and reconcile their findings against the exact text under review. It does not contact a model, run a reader's code, or send anything. The Markdown skill remains the primary workflow.
 
