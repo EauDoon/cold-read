@@ -5,11 +5,14 @@ import { parseArgs } from "node:util";
 import { equal, requireCase } from "./case-model.mjs";
 import { loadCase, readText, writeNew } from "./case-store.mjs";
 import { checkEvidence, evidenceRequest } from "./adjudication-evidence.mjs";
+import { followupStatement, historicalChallenge, signedResponse, statementId } from "./challenge-followup.mjs";
 import { fingerprint, isDigest, prepare, resolve } from "./reconciliation.mjs";
 
 const sourceFlags = ["left", "left-tip", "right", "right-tip"];
 const resolutionFlags = [...sourceFlags, "file", "expect-id"];
 const evidenceFlags = [...resolutionFlags, "dir", "inventory"];
+const followupFlags = [...evidenceFlags, "challenge", "challenge-id", "successor", "successor-id"];
+const signerFlags = ["public-key", "key-id"];
 const commands = {
   prepare: [...sourceFlags, "out"],
   worksheet: ["packet", "expect-id"],
@@ -17,7 +20,10 @@ const commands = {
   verify: resolutionFlags,
   "evidence-request": resolutionFlags,
   "evidence-check": [...evidenceFlags, "out"],
-  "evidence-verify": [...evidenceFlags, "receipt", "receipt-id"]
+  "evidence-verify": [...evidenceFlags, "receipt", "receipt-id"],
+  "followup-plan": [...followupFlags, "out"],
+  "followup-record": [...followupFlags, ...signerFlags, "signature", "out"],
+  "followup-verify": [...followupFlags, ...signerFlags, "response", "response-id"]
 };
 const help = `Offline case reconciliation, Node 18+, POSIX
   node scripts/reconcile.mjs prepare --left CASE --left-tip SHA --right CASE --right-tip SHA --out NEW
@@ -27,6 +33,10 @@ const help = `Offline case reconciliation, Node 18+, POSIX
   evidence-request: use the verify flags with a resolution; outputs the cited references and inventory template.
   evidence-check: add --dir DIRECTORY --inventory JSON --out NEW to the same resolution flags.
   evidence-verify: add --dir DIRECTORY --inventory JSON --receipt RECEIPT --receipt-id SHA.
+  followup-plan: use original resolution flags, --challenge HISTORIC_RECEIPT --challenge-id SHA
+    --successor NEXT_RESOLUTION --successor-id SHA --inventory NEXT_INVENTORY --dir NEXT_HOLDINGS --out NEW.
+  followup-record: same flags, plus --public-key PEM --key-id SHA --signature BASE64_FILE.
+  followup-verify: same source and evidence flags, plus --public-key PEM --key-id SHA --response FILE --response-id SHA.
 Keep the two tips and exported ID independently. Comparison artifacts contain fingerprints and structured outcomes.`;
 
 function readJSON(path) { return JSON.parse(readText(path)); }
@@ -54,6 +64,36 @@ function worksheet(packet, id) {
 function summary(packet) {
   return { packetId: packet.packetId, status: packet.status, reasons: packet.reasons,
     comparedRows: packet.rows.length, flaggedRows: packet.rows.filter((row) => row.issues.length).length };
+}
+
+function verifiedResolution(packet, file, expected) {
+  requireCase(file?.format === "cold-read.reconciliation/1" && equal(file.packet, packet), "invalid resolution or mismatched comparison");
+  const record = resolve(packet, file.decision);
+  requireCase(expected === record.resolutionId && equal(record, file), "resolution differs from retained ID or sources");
+  return record;
+}
+
+function followup(command, values, record) {
+  const prior = historicalChallenge(record, readJSON(values.challenge), values["challenge-id"]);
+  const successor = verifiedResolution(record.packet, readJSON(values.successor), values["successor-id"]);
+  let retained;
+  if (command === "followup-verify") {
+    retained = readJSON(values.response);
+    requireCase(retained?.format === "cold-read.followup-response/1" && isDigest(values["response-id"]) &&
+      retained.responseId === values["response-id"], "response differs from retained ID");
+  }
+  const current = checkEvidence(successor, readJSON(values.inventory), values.dir);
+  const statement = followupStatement(record, prior, successor, current);
+  const result = { statementId: statementId(statement), status: statement.status, disposition: statement.disposition };
+  if (command === "followup-plan") {
+    writeOutput(values.out, statement);
+    return result;
+  }
+  const signature = retained ? retained.signature : readText(values.signature, 256);
+  const response = signedResponse(statement, readText(values["public-key"], 4096), values["key-id"], signature);
+  if (command === "followup-record") writeOutput(values.out, response);
+  else requireCase(equal(response, retained), "response does not reproduce from the supplied inputs");
+  return { ...result, responseId: response.responseId, keyId: response.keyId, signatureVerified: true };
 }
 
 function run([command, ...args]) {
@@ -87,9 +127,8 @@ function run([command, ...args]) {
     requireCase(expected === packet.packetId && equal(packet, file), "export differs from pinned comparison");
     return { verified: true, ...summary(packet) };
   }
-  requireCase(file?.format === "cold-read.reconciliation/1" && equal(file.packet, packet), "invalid resolution or mismatched comparison");
-  const record = resolve(packet, file.decision);
-  requireCase(expected === record.resolutionId && equal(record, file), "resolution differs from retained ID or sources");
+  const record = verifiedResolution(packet, file, expected);
+  if (command.startsWith("followup-")) return followup(command, values, record);
   if (command === "verify") return { verified: true, heldEvidence: "not-checked", resolutionId: record.resolutionId, disposition: record.decision.disposition, ...summary(packet) };
   if (command === "evidence-request") return evidenceRequest(record);
   let retained;
@@ -116,6 +155,7 @@ try {
   const result = run(process.argv.slice(2));
   console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2));
   if ((process.argv[2] === "prepare" && result.status === "not-comparable") ||
+    (process.argv[2]?.startsWith("followup-") && result.status === "open") ||
     (["evidence-check", "evidence-verify"].includes(process.argv[2]) && result.status !== "matched")) process.exitCode = 2;
 } catch (error) {
   console.error("cold-read reconciliation:", error instanceof SyntaxError ? "invalid JSON input" : error.message);

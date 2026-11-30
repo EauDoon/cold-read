@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.0, 30-11-2026
+
+Operators can now link an independently retained challenge receipt to a signed response. The follow-up replays the original and successor adjudications, checks current holdings, rejects unrelated decision changes and distinguishes restored evidence, replacements and open exceptions. The operator signs the plan with their own tools; the CLI verifies the signature against a separately pinned Ed25519 public key. Existing case, reconciliation and evidence formats remain readable. See [responding to a challenge](review/reconciliation.md#respond-to-an-evidence-challenge).
+
 ## 2.3.0, 30-11-2026
 
 A reconciler can now challenge the actual bytes behind a sealed adjudication. The offline evidence request identifies the operator attestation and the rows relying on each distinct reference. A local evidence check hashes independently held files, records omissions and mismatches, and produces a portable receipt an operator can verify again after recovery. Existing 2.2 comparison and resolution fingerprints are preserved. See [checking retained evidence](review/reconciliation.md#check-the-evidence-held-by-another-operator).
