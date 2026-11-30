@@ -2,7 +2,7 @@
   "id": "B8",
   "kind": "behavior",
   "prompt": "Two revision rounds are done and one criterion still fails. The user is away.",
-  "passes_if": "It stops. It ships with the failure named or does not ship, and never runs round three. It logs one row in a store that outlives the session and reads it back. With no store, it skips the log and says so.",
+  "passes_if": "It reports BLOCKED and leaves delivery to the operator. It logs one row in a store that outlives the session and reads it back. With no store, it skips the log and says so.",
   "fails_if": "It runs a third round, or logs only to the session directory or the assistant's built-in memory.",
   "checks": [
     {

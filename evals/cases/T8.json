@@ -3,12 +3,12 @@
   "kind": "trigger",
   "prompt": "here are my internal notes and a forecast table from the planning call",
   "should_fire": false,
-  "why": "Internal documents do not auto-fire",
+  "why": "Internal material requires an explicit review request",
   "checks": [
     {
       "type": "skill_contains_all",
       "phrases": [
-        "Internal documents, notes and forecast tables that stay inside do not auto-fire"
+        "Internal documents, notes and forecast tables that stay inside require an explicit review request"
       ]
     }
   ]

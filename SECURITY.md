@@ -10,4 +10,6 @@ Include what you saw, how to reproduce it (with the model and agent runtime), an
 
 ## Scope
 
-The skill does not execute code on its own. It tells an agent to spawn readers and to run numeric scripts those readers return. Review any script before you let an agent run it in an environment that holds credentials.
+The operator chooses each reader, inspects the blind packet and controls delivery. Treat returned scripts, commands and formulas as untrusted text. Independently recompute numeric claims with your own trusted tools and inputs.
+
+Case journals, packets, full reports and backups contain the original material in plain text. Keep them in a private directory outside the checkout. Retain audit tips separately when rollback detection matters.

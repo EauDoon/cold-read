@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.0.0, 30-11-2026
+
+The operator case CLI persists frozen criteria, artifact versions, blind handoffs, reader receipts, independent recomputes and closure decisions in a local journal. It provides round inspection, a minimal ledger, tip verification, backups and restore into a fresh directory. See the [operator guide](review/cases.md) for migration from standalone JSON and a complete run.
+
+The installed skill now leaves each handoff with the operator. It treats reviewer-provided code as data and requires a trusted independent calculation for numeric closure.
 
 Fixed
 

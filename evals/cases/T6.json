@@ -3,7 +3,7 @@
   "kind": "trigger",
   "prompt": "post this tweet about my weekend",
   "should_fire": false,
-  "why": "A social post is not an auto-fire class",
+  "why": "An ordinary social post falls outside routine review",
   "checks": [
     {
       "type": "skill_contains_all",

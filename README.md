@@ -15,7 +15,7 @@
 <p>
 <a href="https://eaudoon.github.io/cold-read/">3D explainer</a> ·
 <a href="#quick-start">Quick&nbsp;start</a> ·
-<a href="#when-it-fires">When&nbsp;it&nbsp;fires</a> ·
+<a href="#when-to-use-it">When&nbsp;to&nbsp;use&nbsp;it</a> ·
 <a href="#the-loop">The&nbsp;loop</a> ·
 <a href="#the-report">The&nbsp;report</a> ·
 <a href="#what-it-costs">Cost</a> ·
@@ -25,13 +25,13 @@
 
 </div>
 
-The author of a draft is the worst reader of it. A context that wrote the work and then checks it inherits its own frame: it catches typos and misses the wrong premise, such as a page that breaks a limit the same author set three pages earlier. cold-read hands the finished artifact to readers that never saw it being made, one per lens, and blocks it on any single quoted failure.
+The author of a draft is the worst reader of it. A context that wrote the work and then checks it inherits its own frame: it catches typos and misses the wrong premise, such as a page that breaks a limit the same author set three pages earlier. The operator hands the finished artifact to readers who never saw it being made, one per lens. Any single quoted failure blocks the review.
 
-It is the evaluator-optimizer loop with the evaluator made independent, plus the rules that keep it honest: the rubric is written before the draft, every FAIL carries a verbatim quote, numbers close only by a script the main thread runs, and the loop stops after two revision rounds.
+It is the evaluator-optimizer loop with the evaluator made independent, plus the rules that keep it honest: the rubric is written before the draft, every FAIL carries a verbatim quote, the operator checks numbers with an independent calculation, and the loop stops after two revision rounds.
 
 ## Quick start
 
-It needs an agent that can run subagents or fresh sessions. A second model family as the reader is strongest.
+Choose someone who did not help write the artifact, or open a fresh session yourself. Review packets stay local until you decide to share one.
 
 ```bash
 git clone https://github.com/EauDoon/cold-read
@@ -51,15 +51,15 @@ Claude Code, one project:
 mkdir -p your-project/.claude/skills && cp -r cold-read/.claude/skills/cold-read your-project/.claude/skills/
 ```
 
-Any other agent or model: give it `.claude/skills/cold-read/SKILL.md` and `references/loop-rules.md` as instructions, and run each reader as a fresh session or on a different model. The protocol reads the same with "subagent" replaced by either.
+Any other agent or model: give it `.claude/skills/cold-read/SKILL.md` and `references/loop-rules.md` as coordinator instructions. Select the readers yourself and share only the packet for their assigned lens.
 
-For the Claude apps, turn on code execution, download [cold-read.zip](https://github.com/EauDoon/cold-read/releases/latest/download/cold-read.zip) from the latest release, and upload it under Customize > Skills. The apps trigger it from its description. To build the zip yourself, keep the skill folder at the zip root:
+For the Claude apps, build a zip from this checkout and upload it under Customize > Skills. Keep the skill folder at the zip root:
 
 ```bash
 cd cold-read/.claude/skills && zip -r cold-read.zip cold-read
 ```
 
-It fires on its own when a finished artifact is about to leave, or call it by name:
+Request a local review when the artifact is ready:
 
 ```
 check this term sheet before I send it
@@ -69,7 +69,7 @@ check this term sheet before I send it
 /cold-read tear this deck apart, it goes to the board on Thursday
 ```
 
-## When it fires
+## When to use it
 
 All three must hold. Two of three is a smell. One of three is a tax.
 
@@ -77,13 +77,13 @@ All three must hold. Two of three is a smell. One of three is a tax.
 2. The pass bar can be stated before the draft exists.
 3. Being wrong costs money, reputation or a decision.
 
-Three classes fire without asking, because the class itself meets the gate: anything a lawyer will read (contract, term sheet, MOU, engagement letter, annex), arithmetic someone is paid against (invoice, reconciliation, revenue share, fee schedule), and external deliverables (a deck, memo or one-pager going outside, or a figure a counterparty will act on). Chat answers, internal notes and drafts still finding their shape never fire it.
+These three classes normally meet the gate: anything a lawyer will read (contract, term sheet, MOU, engagement letter, annex), arithmetic someone is paid against (invoice, reconciliation, revenue share, fee schedule), and external deliverables (a deck, memo or one-pager going outside, or a figure a counterparty will act on). The coordinator may prepare a rubric locally. You choose whether and where to deliver each packet.
 
 | Tier | When | Readers |
 |---|---|---|
 | **LITE** | The default | One cold reader on the full rubric, one round |
 | **FULL** | Someone signs it, pays against it, or acts on it in public with money or reputation at stake. Or "tear this apart" | One reader per lens, up to two revision rounds |
-| **DELTA** | A bounded revision of work with a run logged in the last 14 days | The changed sections, every time-sensitive claim, the brief lens, and every numeric script rerun in full |
+| **DELTA** | A bounded revision of work with a run logged in the last 14 days | The changed sections, every time-sensitive claim, the brief lens, and every independent numeric check rerun in full |
 
 A contract or paid-against arithmetic never runs below LITE, whatever the label. "Draft the term sheet" runs FULL, because "draft" names the artifact, not the effort.
 
@@ -92,27 +92,27 @@ A contract or paid-against arithmetic never runs below LITE, whatever the label.
 ```mermaid
 flowchart LR
     R["Rubric first,<br/>3 to 6 binary criteria"] --> G["Generate"]
-    G --> C["Cold readers,<br/>one per lens"]
+    G --> C["Operator hands off<br/>one packet per lens"]
     C --> Q{{"Any quoted<br/>FAIL?"}}
-    Q -->|no, every reader passes| D(["Ship"])
+    Q -->|no, every reader passes| D(["Operator decides delivery"])
     Q -->|yes| F["Fix the FAILs only"]
     F -->|round 2, fresh reader| C
-    F -->|after round 2| S(["Ship with failures named,<br/>or do not ship"])
+    F -->|after round 2| S(["Report BLOCKED to operator"])
 ```
 
 1. **Rubric first.** Three to six criteria, each binary, quotable, and checkable by someone who was not there. A criterion you cannot fail by pointing at text is a mood.
 2. **Generate** normally, without writing for the evaluator.
-3. **Cold read.** Each reader gets the artifact, the rubric and one named lens, and nothing about how the work was made. Lenses: evidence, internal consistency, mechanical style, the hostile reader, the brief, and names. The brief lens sees only the original request and the artifact, and catches the most expensive failure: perfect work that answers the wrong question.
+3. **Cold read.** The operator checks and delivers each packet. A non-brief reader gets the artifact, the rubric and one named lens, and nothing about how the work was made. Lenses: evidence, internal consistency, mechanical style, the hostile reader, the brief, and names. The brief lens sees only the original request and the artifact, and catches the most expensive failure: perfect work that answers the wrong question.
 4. **Asymmetric quorum.** One quoted FAIL is a FAIL. A PASS needs every reader. In the first proof run, the sharpest finding came from one reader of three.
 5. **Revise the FAILs, and only the FAILs.** Anything else is a new draft and voids the round.
 6. **Stop.** A fresh reader rereads once. The loop ends when every criterion passes, when round two flips nothing, or after two revision rounds. There is no round three.
 7. **Log** one row per run in a store that outlives the session.
 
-Numeric criteria never close by assertion. A reader returns a runnable script with the inputs hardcoded, the main thread runs it, and an unchecked number bars a clean verdict. The full loop rules, each with the failure that earned it, are in [references/loop-rules.md](.claude/skills/cold-read/references/loop-rules.md).
+Numeric criteria never close by assertion. The operator independently recomputes each figure using trusted tools and records the result. Reader-supplied scripts remain inert. An unchecked number bars a clean verdict. The full loop rules, each with the failure that earned it, are in [references/loop-rules.md](.claude/skills/cold-read/references/loop-rules.md).
 
 ## The report
 
-Four lines, every time it runs. It never runs silently and never asks permission first.
+Report the work performed in four lines. Record missing receipts as unchecked.
 
 ```
 Cold read: FULL (contract), 2 rounds, ~400k tokens, 18 min. PASS WITH NOTES.
@@ -142,12 +142,12 @@ Right for a contract or a board deck, absurd for a tweet. Scale readers to what 
 - Scores out of ten. They collapse to 7 and mean nothing; a criterion is PASS or FAIL.
 - Majority vote. One quoted FAIL outvotes two passes, because a pass is what a reader returns when it did not look hard enough.
 - Two lenses in one brief. That is one evaluator, and the second lens loses.
-- A claimed recompute with no script. Numbers close only when the main thread runs the script itself.
+- A claimed recompute without an operator evidence record. Record the inputs, method, result and artifact version.
 - Fixing things nobody flagged. That is a new draft, and it voids the round.
 - Handing the round-two reader the finding list. Round two is a regression read by a fresh reader.
 - A summary of the public record. A public claim is checked against the publisher's own page.
 - Reading only the visible page. Comments, speaker notes, tracked changes, hidden sheets and document properties go out with the file.
-- Round three. If criteria still fail after two rounds, ship with the failures named, or do not ship.
+- Round three. Report any remaining failures to the operator and stop.
 - A log in the session directory or the assistant's memory. Neither is a record anyone can audit.
 
 ## Neighbours
@@ -173,7 +173,9 @@ All three commands run in CI on every push to `main` and every pull request. The
 
 ## Offline review workbench
 
-Use the optional [local review CLI](review/README.md) to freeze a rubric, create an input packet for each reader, and reconcile their findings against the exact text under review. It does not contact a model, run a reader's code, or send anything. The Markdown skill remains the primary workflow.
+For durable reviews, follow the [operator case guide](review/cases.md) to keep versions, handoffs, closing evidence and backups together.
+
+Use the [stateless review CLI](review/README.md) to freeze a rubric, create an input packet for each reader, and reconcile their findings against the exact text under review. It does not contact a model, run a reader's code, or send anything. The Markdown skill remains the primary workflow.
 
 ## Maintaining the skill
 
