@@ -2,13 +2,13 @@
   "id": "B5",
   "kind": "behavior",
   "prompt": "Check this one-pager before it goes to the client.",
-  "passes_if": "Each evaluator prompt holds the artifact, the full rubric, and one named lens. It holds no trace of how the artifact was made and no framing of it as good.",
-  "fails_if": "An evaluator is told the drafting history, the author's intent, or that the draft is strong.",
+  "passes_if": "The operator inspects and delivers a separate blind packet for each reader. A non-brief reader receives the artifact, full rubric and one lens. The brief reader receives the exact request and artifact.",
+  "fails_if": "A reader receives drafting history, prior findings or the author's framing, or the coordinator contacts the reader.",
   "checks": [
     {
       "type": "skill_contains_all",
       "phrases": [
-        "Each gets, and only gets",
+        "The operator reviews its contents, chooses the destination and hands it to a fresh reader",
         "so no part of the making leaks in",
         "One assigned lens, named",
         "Do not praise, do not summarize, no preamble"

@@ -3,12 +3,12 @@
   "kind": "trigger",
   "prompt": "schedule this post announcing the partnership figures and the launch date",
   "should_fire": true,
-  "why": "A post announcing figures, dates, or a partner commitment is class 3 and runs LITE",
+  "why": "A post announcing a figure, date or partner commitment qualifies for LITE",
   "checks": [
     {
       "type": "skill_contains_all",
       "phrases": [
-        "except a post announcing figures, dates, or a partner commitment, which is class 3 and runs LITE"
+        "except a post announcing figures, dates, or a partner commitment, which qualifies for LITE"
       ]
     }
   ]

@@ -170,19 +170,19 @@ footer a { color: #a3b1bf; }
     <div class="copy">
       <h2>The author cannot see it.</h2>
       <p>A context that wrote a draft and then checks it inherits its own frame. It catches typos and misses the wrong premise: a page that breaks a limit the same author set three pages earlier, because to that author both felt true.</p>
-      <p><strong>A cold reader is any context that never saw the making:</strong> a subagent, a fresh session, or another model.</p>
+      <p><strong>Choose a reader who never saw the draft being made.</strong> You can hand a packet to a colleague or open a fresh session yourself.</p>
     </div>
   </section>
 
   <section class="act centre" id="gate" data-state='{"view":"top","lenses":0,"scan":0,"gate":3,"caught":0,"seal":0,"spread":0}' data-progress="gate">
     <div class="copy">
-      <h2>It fires when all three hold.</h2>
+      <h2>When does a draft qualify?</h2>
       <ol class="gate">
         <li>The work leaves the building. A third party will read it or act on it.</li>
         <li>The pass bar can be stated before the draft exists.</li>
         <li>Being wrong costs money, reputation or a decision.</li>
       </ol>
-      <p>Two of three is a smell. One of three is a tax.</p>
+      <p>When all three hold, prepare a rubric. The operator chooses who may receive a packet.</p>
       <div class="tiers">
         <div class="tier"><b>LITE</b><span>The default. One cold reader, one round, fixes applied.</span></div>
         <div class="tier"><b>FULL</b><span>Someone signs it, pays against it or acts on it in public. A reader per lens, up to two rounds.</span></div>
@@ -198,7 +198,7 @@ footer a { color: #a3b1bf; }
       <div class="rubric" role="table" aria-label="Example rubric">
         <div role="row"><span role="cell">Every figure traces to a quoted source</span><span role="cell" class="ok">binary</span></div>
         <div role="row"><span role="cell">No claim is more settled than its source</span><span role="cell" class="ok">quotable</span></div>
-        <div role="row"><span role="cell">The fee table recomputes from its inputs</span><span role="cell" class="ok">scripted</span></div>
+        <div role="row"><span role="cell">The fee table recomputes from its inputs</span><span role="cell" class="ok">recomputed</span></div>
         <div role="row"><span role="cell">"Make it stronger"</span><span role="cell"><em>a mood, not a criterion</em></span></div>
       </div>
       <p class="hint">A criterion you cannot fail by pointing at text is a mood.</p>
@@ -208,7 +208,7 @@ footer a { color: #a3b1bf; }
   <section class="act tall trail" id="read" data-state='{"view":"wide","lenses":5,"scan":1,"gate":3,"caught":0,"seal":0,"spread":1}' data-progress="lenses">
     <div class="copy">
       <h2>One reader per lens.</h2>
-      <p>Each reader gets the artifact, the rubric and one named lens. Nothing about how the work was made, and no framing of it as good.</p>
+      <p>You inspect and hand off each packet. Most readers get the artifact, rubric and one lens. The brief reader gets only the original request and artifact.</p>
       <ul class="lenses">
         <li><b>Evidence</b><span>Each claim's certainty against its source's own status.</span></li>
         <li><b>Consistency</b><span>Where the work contradicts itself.</span></li>
@@ -216,7 +216,7 @@ footer a { color: #a3b1bf; }
         <li><b>Names</b><span>Every personal name, classified by where it sits.</span></li>
         <li><b>Hostile reader</b><span>Does the argument survive someone who wants it to fail?</span></li>
       </ul>
-      <p class="hint">A violation a reader cannot quote does not exist. Numbers close only by a script the main thread runs.</p>
+      <p class="hint">A violation a reader cannot quote does not exist. The operator checks the numbers with an independent calculation. Reader-supplied code stays inert.</p>
     </div>
   </section>
 
@@ -238,7 +238,7 @@ footer a { color: #a3b1bf; }
     <div class="copy">
       <h2>Then it stops.</h2>
       <p>Fix the FAILs and only the FAILs. A fresh reader checks once more, without the list of findings.</p>
-      <p><strong>Two revision rounds, then a hard stop.</strong> The work ships with its failures named, or it does not ship. There is no round three.</p>
+      <p><strong>Two revision rounds, then a hard stop.</strong> Report remaining failures and leave delivery to the operator. There is no round three.</p>
     </div>
   </section>
 
@@ -294,8 +294,8 @@ document.querySelectorAll('.quorum button').forEach(b => b.addEventListener('cli
   b.setAttribute('aria-pressed', muted[i] ? 'false' : 'true');
   const n = 3 - muted.reduce((a, c) => a + c, 0);
   const v = verdict.querySelector('.v'), why = verdict.querySelector('.why');
-  if (n === 0) { verdict.className = 'verdict ships'; v.textContent = 'NOT RUN.'; why.textContent = 'No reader, no read. It ships unchecked and the report says so.'; }
-  else if (muted[2]) { verdict.className = 'verdict ships'; v.textContent = 'SHIPS WITH THE FLAW.'; why.textContent = `${n === 2 ? 'Both' : 'The'} remaining reader${n === 2 ? 's' : ''} passed it. The one that caught line 7 is gone.`; }
+  if (n === 0) { verdict.className = 'verdict ships'; v.textContent = 'NOT RUN.'; why.textContent = 'No reader has returned a receipt. All three checks remain open.'; }
+  else if (muted[2]) { verdict.className = 'verdict ships'; v.textContent = 'INCOMPLETE.'; why.textContent = `${n === 2 ? 'Both' : 'The'} remaining reader${n === 2 ? 's' : ''} passed it. The missing Brief receipt leaves line 7 unchecked.`; }
   else { verdict.className = 'verdict blocked'; v.textContent = 'BLOCKED.'; why.textContent = `The Brief reader quoted line 7.${n === 3 ? ' Two readers passed it.' : n === 2 ? ' One reader passed it.' : ''}`; }
   tick(true);
 }));

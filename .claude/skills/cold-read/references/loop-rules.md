@@ -12,7 +12,7 @@ Each rule names the failure that earned it.
   sentence), lift to FULL from the fix pass on and say so in the report. A
   contract review once ran LITE, rewrote nine clauses in one pass, and shipped
   with no regression read.
-- **Dates are figures.** The step 3a script computes every date, weekday,
+- **Dates are figures.** The operator recomputes every date, weekday,
   window, deadline and phrase like "the same weekend" with `datetime`.
 - **The public record is the source.** A claim about the public record is
   checked against the publisher's own page, never a summary of it. A figure its
@@ -41,15 +41,15 @@ Each rule names the failure that earned it.
   evaluator supplied enters the artifact, open the primary source and quote it.
 - **Round two is a regression read.** A fresh evaluator reads every changed
   section whole, plus the sources, without the finding list or the before
-  text. The brief lens and any numeric script always rerun on the whole
+  text. The brief lens and every independent operator calculation always rerun on the whole
   artifact. Fix passes have introduced errors only the blind round caught.
 - **Divergence stop.** If round two raises at least as many new FAILs as round
   one did, stop: the brief or the source set is wrong, not the prose. Say which.
-- **Checkpoint.** At 60 minutes from the first spawn or 1.2M evaluator output
-  tokens, spawn nothing new, write what is open, and ask whether to continue
+- **Checkpoint.** At 60 minutes from the first handoff or 1.2M evaluator output
+  tokens, pause handoffs, write what is open, and ask the operator whether to continue
   with the cost stated. Unattended, the run ends as it stands and the report's
   first line says so.
 - **A blocked post never stays queued.** If a scheduled post comes back
-  BLOCKED, unschedule it, or open the Changed line with the unschedule ask.
+  BLOCKED, ask the operator to remove it from the schedule and confirm.
   Advisory blocks once let two blocked posts publish on schedule.
 
