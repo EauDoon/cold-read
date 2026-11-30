@@ -171,6 +171,10 @@ The 24 cases in [evals/](evals/README.md) are 16 behavior cases and 8 trigger ca
 
 All three commands run in CI on every push to `main` and every pull request. They need Python 3 and Node 18 or later, and no packages.
 
+## Offline review workbench
+
+Use the optional [local review CLI](review/README.md) to freeze a rubric, create an input packet for each reader, and reconcile their findings against the exact text under review. It does not contact a model, run a reader's code, or send anything. The Markdown skill remains the primary workflow.
+
 ## Maintaining the skill
 
 - Keep the description at 220 characters or fewer and lead with what the skill does, then the phrases that should fire it, then the one neighbour boundary. Skill listings have a character budget, and a skill that overflows it keeps only its name.

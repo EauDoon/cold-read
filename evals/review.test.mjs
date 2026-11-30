@@ -1,0 +1,125 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync, truncateSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+import { assess, freeze, ledger, packet, template } from "../scripts/review.mjs";
+
+const artifact = "Price: 300\nPay by Friday.\n";
+const criteria = [
+  { id: "price", rule: "Price matches its inputs.", numeric: true },
+  { id: "date", rule: "Deadline is unambiguous." },
+  { id: "scope", rule: "The agreement names the work." },
+];
+const full = { tier: "FULL", criteria, lenses: ["evidence", "consistency", "brief"], paidArithmetic: true };
+const frozen = freeze(full);
+const good = (lens, reader, text = artifact, round = 1) => {
+  const t = template(frozen, text, round, lens);
+  return { ...t, reader, findings: t.findings.map(({ criterion }) => ({ criterion, status: "PASS", note: "Reviewed" })) };
+};
+const successful = () => [good("evidence", "Reader1"), good("consistency", "Reader2"), good("brief", "Reader3")];
+const run = (changes = {}) => assess({ frozen, artifact, round: 1, receipts: successful(),
+  numericEvidence: [{ criterion: "price", artifactId: template(frozen, artifact, 1, "evidence").artifactId, executionId: "Operator1", note: "Verified independently" }],
+  ...changes });
+
+test("freeze checks tier, cardinality, duplicated rules and distinct lenses", () => {
+  assert.equal(freeze({ ...full, criteria: criteria.map((c) => ({ ...c, numeric: c.numeric ?? false })) }).rubricId, frozen.rubricId);
+  assert.throws(() => freeze({ ...full, criteria: criteria.slice(1) }), /3 to 6/);
+  assert.throws(() => freeze({ ...full, lenses: ["evidence", "evidence"] }), /unique/);
+  assert.throws(() => freeze({ ...full, criteria: [criteria[0], criteria[0], criteria[1]] }), /IDs/);
+  assert.throws(() => freeze({ ...full, criteria: [criteria[0], { ...criteria[0], id: "number" }, criteria[1]] }), /rules/);
+  assert.throws(() => freeze({ ...full, tier: "DELTA" }), /manual/);
+  assert.throws(() => freeze({ ...full, tier: "LITE", lenses: ["all"] }), /paid arithmetic/);
+  const lite = freeze({ tier: "LITE", criteria, lenses: ["all"] });
+  assert.throws(() => packet(lite, artifact, 2, "all"), /round/);
+});
+
+test("blind packets isolate the brief and reject rubric drift", () => {
+  assert.deepEqual(packet(frozen, artifact, 1, "brief", "original request"), { artifact, request: "original request" });
+  assert.deepEqual(Object.keys(packet(frozen, artifact, 1, "evidence")), ["artifact", "lens", "rubric"]);
+  assert.throws(() => packet(frozen, artifact, 1, "evidence", "private brief"), /only the brief/);
+  const wrong = structuredClone(frozen);
+  wrong.rubric.criteria[0].rule = "Rubric changed.";
+  assert.throws(() => packet(wrong, artifact, 1, "brief", "x"), /fingerprint/);
+});
+
+test("quorum is asymmetric and only verbatim FAIL closes as a failure", () => {
+  assert.equal(run().verdict, "CLEAN");
+  const receipts = successful();
+  receipts[0].findings[0] = { criterion: "price", status: "FAIL", quote: "Price: 300", note: "Should be 299" };
+  const report = run({ receipts });
+  assert.equal(report.verdict, "BLOCKED");
+  assert.deepEqual(report.failures.map((x) => x.quote), ["Price: 300"]);
+  assert.equal(ledger(report).failures, 1);
+  assert.doesNotMatch(JSON.stringify(ledger(report)), /Price|Reader|Should be/i);
+  receipts[0].findings[0].quote = "price: 300";
+  assert.throws(() => run({ receipts }), /verbatim/);
+});
+
+test("numeric records and all non-brief receipts are needed for paid arithmetic", () => {
+  assert.equal(run({ numericEvidence: [] }).verdict, "BLOCKED");
+  assert.equal(run({ receipts: successful().slice(0, 2) }).verdict, "PASS WITH NOTES");
+  assert.equal(run({ receipts: successful().slice(1) }).verdict, "BLOCKED");
+  const receipts = successful();
+  receipts[0].findings[0].status = "UNCHECKED";
+  assert.equal(run({ receipts }).verdict, "BLOCKED");
+  assert.throws(() => run({ artifact: artifact + "extra" }), /different artifact|artifactId/);
+  assert.throws(() => run({ receipts: [receipts[0], receipts[0]] }), /duplicate receipt/);
+});
+
+test("round two demands real revision and fresh distinct reader IDs", () => {
+  const first = successful();
+  first[1].findings[1] = { criterion: "date", status: "FAIL", quote: "Friday", note: "Date ambiguous" };
+  const prior = run({ receipts: first });
+  const revised = artifact.replace("Friday", "4 December");
+  const second = (a, b, c) => [
+    good("evidence", a, revised, 2), good("consistency", b, revised, 2), good("brief", c, revised, 2),
+  ];
+  const evidence = [{ criterion: "price", artifactId: template(frozen, revised, 2, "evidence").artifactId, executionId: "Operator2", note: "Reran against the revision" }];
+  const opts = { artifact: revised, round: 2, prior, numericEvidence: evidence };
+  const passed = run({ ...opts, receipts: second("Reader4", "Reader5", "Reader6") });
+  assert.equal(passed.verdict, "CLEAN");
+  assert.deepEqual(passed.regression, { fixed: 1, newlyFailing: 0, divergence: false });
+  const divergent = second("Reader4", "Reader5", "Reader6");
+  divergent[1].findings[1].status = "UNCHECKED";
+  divergent[0].findings[2] = { criterion: "scope", status: "FAIL", quote: "4 December", note: "Unexpected scope impact" };
+  assert.deepEqual(run({ ...opts, receipts: divergent }).regression, { fixed: 0, newlyFailing: 1, divergence: true });
+  assert.throws(() => run({ ...opts, receipts: second("reader1", "Reader5", "Reader6") }), /fresh reader/);
+  assert.throws(() => run({ ...opts, receipts: second("Reader5", "reader5", "Reader6") }), /fresh reader/);
+  assert.throws(() => run({ ...opts, prior: run(), receipts: [] }), /completed first-round/);
+  assert.throws(() => run({ ...opts, artifact, receipts: [] }), /revised artifact/);
+});
+
+test("installed-style CLI pipeline refuses malformed input and disambiguates exit codes", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "cold-read-review-"));
+  const cliPath = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const invoke = (...args) => spawnSync(process.execPath, [cliPath, ...args], { cwd: tmp, encoding: "utf-8" });
+  try {
+    const save = (name, obj) => writeFileSync(join(tmp, name), JSON.stringify(obj));
+    save("rubric.json", full);
+    const prep = invoke("freeze", "--rubric", "rubric.json");
+    assert.equal(prep.status, 0);
+    assert.equal(JSON.parse(prep.stdout).rubricId, frozen.rubricId);
+    writeFileSync(join(tmp, "frozen.json"), prep.stdout);
+    writeFileSync(join(tmp, "draft.md"), artifact);
+    const options = ["--frozen", "frozen.json", "--artifact", "draft.md", "--round", "1"];
+    const one = invoke("template", ...options, "--lens", "evidence");
+    assert.equal(one.status, 0);
+    assert.deepEqual(JSON.parse(one.stdout), template(frozen, artifact, 1, "evidence"));
+    save("receipts.json", []);
+    const blocked = invoke("assess", ...options, "--receipts", "receipts.json", "--ledger");
+    assert.equal(blocked.status, 2);
+    assert.equal(JSON.parse(blocked.stdout).verdict, "BLOCKED");
+    assert.equal(invoke("packet", ...options, "--lens", "brief").status, 1);
+    assert.equal(invoke("packet", ...options, "--lens", "evidence").status, 0);
+    truncateSync(join(tmp, "draft.md"), 5 * 1024 * 1024 + 1);
+    assert.match(invoke("packet", ...options, "--lens", "evidence").stderr, /5 MiB/);
+    writeFileSync(join(tmp, "rubric.json"), "{x:");
+    const malformed = invoke("freeze", "--rubric", "rubric.json");
+    assert.equal(malformed.status, 1);
+    assert.equal(malformed.stdout, "");
+    assert.match(malformed.stderr, /invalid JSON/);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});

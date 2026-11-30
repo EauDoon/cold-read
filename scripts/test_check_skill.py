@@ -76,6 +76,12 @@ class CheckSkillTests(unittest.TestCase):
         errors = run(skill=GOOD.replace("Verdicts:", "See references/missing.md.\n\nVerdicts:"))
         self.assertTrue(any("references/missing.md" in e for e in errors))
 
+    def test_duplicate_rule_keys_are_not_hidden_by_set_comparison(self):
+        changed = GOOD.replace("Verdicts:", "- **One lens repeated.** Unexpected extra rule.\n\nVerdicts:")
+        self.assertTrue(any("duplicate loop rule key 'one lens'" in e for e in run(skill=changed)))
+        changed = RULES + "- **One lens repeated.** Unexpected extra rule.\n"
+        self.assertTrue(any("duplicate loop rule key 'one lens'" in e for e in run(rules=changed)))
+
     def test_rule_missing_from_reference_fails(self):
         errors = run(rules=RULES.replace("- **Mechanism lens, when the artifact has economics.** Who profits.\n", ""))
         self.assertTrue(any("mechanism lens" in e and "not in references" in e for e in errors))

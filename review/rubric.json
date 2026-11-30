@@ -1,0 +1,10 @@
+{
+  "tier": "FULL",
+  "paidArithmetic": true,
+  "criteria": [
+    {"id": "sum", "rule": "The total is the sum of the listed rows.", "numeric": true},
+    {"id": "due", "rule": "The due date is explicit."},
+    {"id": "scope", "rule": "The work and currency are unambiguous."}
+  ],
+  "lenses": ["evidence", "consistency", "brief"]
+}
