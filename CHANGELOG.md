@@ -4,6 +4,7 @@
 
 Fixed
 
+* Brief receipts now bind the original request and unresolved first-round failures remain blocking across a regression round.
 * The package checker now rejects duplicate loop rule keys rather than silently collapsing them.
 * Explainer page: the five lens rows stayed dimmed, and on a narrow screen their descriptions stayed hidden, when WebGL or JavaScript was not available. Only the 3D scene script lights a row, so the rows now dim only once that script runs.
 * Explainer page: the install snippet ran `cp -r` into `~/.claude/skills/` without creating it, which fails on a machine with no skills folder. It now runs `mkdir -p` first, as the README does.

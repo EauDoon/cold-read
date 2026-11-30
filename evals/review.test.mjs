@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { assess, freeze, ledger, packet, template } from "../scripts/review.mjs";
 
+const request = "Prepare a short invoice.";
 const artifact = "Price: 300\nPay by Friday.\n";
 const criteria = [
   { id: "price", rule: "Price matches its inputs.", numeric: true },
@@ -16,11 +17,11 @@ const criteria = [
 const full = { tier: "FULL", criteria, lenses: ["evidence", "consistency", "brief"], paidArithmetic: true };
 const frozen = freeze(full);
 const good = (lens, reader, text = artifact, round = 1) => {
-  const t = template(frozen, text, round, lens);
+  const t = template(frozen, text, round, lens, lens === "brief" ? request : undefined);
   return { ...t, reader, findings: t.findings.map(({ criterion }) => ({ criterion, status: "PASS", note: "Reviewed" })) };
 };
 const successful = () => [good("evidence", "Reader1"), good("consistency", "Reader2"), good("brief", "Reader3")];
-const run = (changes = {}) => assess({ frozen, artifact, round: 1, receipts: successful(),
+const run = (changes = {}) => assess({ frozen, artifact, round: 1, receipts: successful(), request,
   numericEvidence: [{ criterion: "price", artifactId: template(frozen, artifact, 1, "evidence").artifactId, executionId: "Operator1", note: "Verified independently" }],
   ...changes });
 
@@ -86,6 +87,13 @@ test("round two demands real revision and fresh distinct reader IDs", () => {
   divergent[1].findings[1].status = "UNCHECKED";
   divergent[0].findings[2] = { criterion: "scope", status: "FAIL", quote: "4 December", note: "Unexpected scope impact" };
   assert.deepEqual(run({ ...opts, receipts: divergent }).regression, { fixed: 0, newlyFailing: 1, divergence: true });
+  const missed = second("Reader4", "Reader5", "Reader6");
+  missed[1].findings[1].status = "UNCHECKED";
+  assert.equal(run({ ...opts, receipts: missed }).verdict, "BLOCKED");
+  assert.equal(run({ ...opts, receipts: [missed[0], missed[2]] }).verdict, "BLOCKED");
+  assert.deepEqual(run({ ...opts, receipts: missed }).unresolvedPrior, [{ lens: "consistency", criterion: "date" }]);
+  assert.throws(() => run({ request: "Different scope." }), /briefId/);
+  assert.equal(ledger(run()).briefId, undefined);
   assert.throws(() => run({ ...opts, receipts: second("reader1", "Reader5", "Reader6") }), /fresh reader/);
   assert.throws(() => run({ ...opts, receipts: second("Reader5", "reader5", "Reader6") }), /fresh reader/);
   assert.throws(() => run({ ...opts, prior: run(), receipts: [] }), /completed first-round/);
@@ -109,7 +117,8 @@ test("installed-style CLI pipeline refuses malformed input and disambiguates exi
     assert.equal(one.status, 0);
     assert.deepEqual(JSON.parse(one.stdout), template(frozen, artifact, 1, "evidence"));
     save("receipts.json", []);
-    const blocked = invoke("assess", ...options, "--receipts", "receipts.json", "--ledger");
+    writeFileSync(join(tmp, "request.txt"), request);
+    const blocked = invoke("assess", ...options, "--receipts", "receipts.json", "--ledger", "--request", "request.txt");
     assert.equal(blocked.status, 2);
     assert.equal(JSON.parse(blocked.stdout).verdict, "BLOCKED");
     assert.equal(invoke("packet", ...options, "--lens", "brief").status, 1);

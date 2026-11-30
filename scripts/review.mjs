@@ -4,7 +4,7 @@ import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-const format = "cold-read.local/v1";
+const format = "cold-read.local/v2";
 const lenses = ["evidence", "consistency", "style", "hostile", "names", "brief", "all"];
 const id = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
 const digest = /^[a-f0-9]{64}$/;
@@ -63,19 +63,20 @@ export function packet(frozen, artifact, round, lens, request) {
   return { artifact, lens, rubric: rubric.criteria.map(({ id, rule, numeric }) => ({ id, rule, numeric })) };
 }
 
-export function template(frozen, artifact, round, lens) {
-  packet(frozen, artifact, round, lens, lens === "brief" ? "validation only" : undefined);
+export function template(frozen, artifact, round, lens, request) {
+  packet(frozen, artifact, round, lens, request);
   const { rubric, rubricId } = checkedFreeze(frozen);
   return {
     rubricId, artifactId: hash(artifact), round, lens, reader: "",
+    ...(lens === "brief" ? { briefId: hash(request) } : {}),
     findings: (lens === "brief" ? ["brief"] : rubric.criteria.map((c) => c.id))
       .map((criterion) => ({ criterion, status: "UNCHECKED", note: "not yet assessed" })),
   };
 }
 
 function receipt(item, expected, artifact, numericIds) {
-  record(item, "receipt", ["rubricId", "artifactId", "round", "lens", "reader", "findings"]);
-  for (const k of ["rubricId", "artifactId", "round", "lens"]) {
+  record(item, "receipt", ["rubricId", "artifactId", "round", "lens", "reader", "findings", ...(expected.lens === "brief" ? ["briefId"] : [])]);
+  for (const k of ["rubricId", "artifactId", "round", "lens", "briefId"]) {
     must(item[k] === expected[k], "receipt does not match " + k);
   }
   must(typeof item.reader === "string" && id.test(item.reader), "receipt needs an opaque reader ID");
@@ -93,15 +94,18 @@ function receipt(item, expected, artifact, numericIds) {
   return item;
 }
 
-export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior }) {
+export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior, request }) {
   const { rubric, rubricId } = checkedFreeze(frozen);
   must(Array.isArray(receipts) && Array.isArray(numericEvidence), "receipts and numericEvidence must be arrays");
-  const expected = new Map(rubric.lenses.map((lens) => [lens, template(frozen, artifact, round, lens)]));
+  const usesBrief = rubric.lenses.includes("brief");
+  must(usesBrief || request === undefined, "only a routed brief lens uses an original request");
+  const expected = new Map(rubric.lenses.map((lens) => [lens, template(frozen, artifact, round, lens, lens === "brief" ? request : undefined)]));
+  const briefId = usesBrief ? expected.get("brief").briefId : null;
   const artifactId = hash(artifact);
   if (round === 1) must(prior === undefined, "prior review is only allowed for round 2");
   else {
-    record(prior, "prior review", ["format", "rubricId", "artifactId", "tier", "round", "verdict", "readers", "received", "required", "failures", "unchecked", "regression"]);
-    must(prior.format === format && prior.rubricId === rubricId && prior.round === 1 && prior.tier === "FULL" &&
+    record(prior, "prior review", ["format", "rubricId", "artifactId", "tier", "round", "verdict", "readers", "received", "required", "failures", "unchecked", "regression", "briefId", "unresolvedPrior"]);
+    must(prior.format === format && prior.rubricId === rubricId && prior.round === 1 && prior.tier === "FULL" && prior.briefId === briefId &&
       prior.verdict === "BLOCKED" && Array.isArray(prior.failures) && prior.failures.length > 0 &&
       Array.isArray(prior.received) && prior.received.length === rubric.lenses.length &&
       rubric.lenses.every((lens) => prior.received.includes(lens)), "round 2 requires a completed first-round report with a quoted failure");
@@ -120,6 +124,8 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   const priorIds = new Set((prior?.readers ?? []).map((reader) => reader.toLowerCase()));
   const failures = [];
   const unchecked = [];
+  const passes = new Set();
+  const findingKey = (f) => json([f.lens, f.criterion]);
   for (const item of receipts) {
     must(expected.has(item?.lens) && !seen.has(item.lens), "unexpected or duplicate receipt lens");
     const valid = receipt(item, expected.get(item.lens), artifact, numericIds);
@@ -130,6 +136,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
     for (const { criterion, status, quote, note } of valid.findings) {
       if (status === "FAIL") failures.push({ lens: valid.lens, criterion, quote, note });
       if (status === "UNCHECKED") unchecked.push({ lens: valid.lens, criterion, note });
+      if (status === "PASS") passes.add(findingKey({ lens: valid.lens, criterion }));
     }
   }
   for (const lens of expected.keys()) if (!seen.has(lens)) unchecked.push({ lens, note: "missing reader receipt" });
@@ -143,31 +150,31 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   }
   for (const criterion of numericIds) if (!closed.has(criterion)) unchecked.push({ criterion, note: "no operator recompute recorded" });
   const numericUnchecked = unchecked.some((f) => numericIds.has(f.criterion) || (!f.criterion && f.lens !== "brief"));
-  const verdict = failures.length || (rubric.paidArithmetic && numericUnchecked) ? "BLOCKED"
-    : unchecked.length ? "PASS WITH NOTES" : "CLEAN";
   const order = (a, b) => json(a) < json(b) ? -1 : json(a) > json(b) ? 1 : 0;
-  const findingKey = (f) => json([f.lens, f.criterion]);
   let regression = null;
+  let unresolvedPrior = [];
   if (prior) {
     const previous = new Set(prior.failures.map(findingKey));
     const current = new Set(failures.map(findingKey));
     const newlyFailing = [...current].filter((key) => !previous.has(key)).length;
-    // Disappearance from FAIL is not a proven fix if the new reader did not check it.
-    const nowUnchecked = new Set(unchecked.map(findingKey));
-    const fixed = [...previous].filter((key) => !current.has(key) && !nowUnchecked.has(key) &&
-      seen.has(JSON.parse(key)[0])).length;
+    const fixed = [...previous].filter((key) => passes.has(key)).length;
+    unresolvedPrior = prior.failures
+      .filter((f) => !current.has(findingKey(f)) && !passes.has(findingKey(f)))
+      .map(({ lens, criterion }) => ({ lens, criterion })).sort(order);
     regression = { fixed, newlyFailing, divergence: newlyFailing >= previous.size };
   }
+  const verdict = failures.length || unresolvedPrior.length || (rubric.paidArithmetic && numericUnchecked)
+    ? "BLOCKED" : unchecked.length ? "PASS WITH NOTES" : "CLEAN";
   return {
-    format, rubricId, artifactId, tier: rubric.tier, round, verdict,
+    format, rubricId, artifactId, briefId, tier: rubric.tier, round, verdict,
     readers: [...readers].sort(), received: [...seen].sort(), required: [...expected.keys()].sort(),
-    failures: failures.sort(order), unchecked: unchecked.sort(order), regression,
+    failures: failures.sort(order), unchecked: unchecked.sort(order), unresolvedPrior, regression,
   };
 }
 
 export function ledger(report) {
   return Object.fromEntries(["format", "rubricId", "artifactId", "tier", "round", "verdict"]
-    .map((k) => [k, report[k]]).concat([["failures", report.failures.length], ["unchecked", report.unchecked.length]]));
+    .map((k) => [k, report[k]]).concat([["failures", report.failures.length + report.unresolvedPrior.length], ["unchecked", report.unchecked.length]]));
 }
 
 function readText(path) {
@@ -195,7 +202,7 @@ const usage = `Usage:
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
-Options: packet --request brief.txt; assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
+Options: --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
 
 export function cli(argv) {
   const [command, ...args] = argv;
@@ -203,8 +210,8 @@ export function cli(argv) {
   const commandOptions = {
     freeze: ["rubric"],
     packet: ["frozen", "artifact", "round", "lens", "request"],
-    template: ["frozen", "artifact", "round", "lens"],
-    assess: ["frozen", "artifact", "round", "receipts", "numeric-evidence", "prior", "ledger", "require-clean"],
+    template: ["frozen", "artifact", "round", "lens", "request"],
+    assess: ["frozen", "artifact", "round", "receipts", "numeric-evidence", "prior", "request", "ledger", "require-clean"],
   };
   must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
   const options = Object.fromEntries(commandOptions[command].map((key) => [key, { type: ["ledger", "require-clean"].includes(key) ? "boolean" : "string" }]));
@@ -219,13 +226,11 @@ export function cli(argv) {
   const roundString = required("round");
   must(roundString === "1" || roundString === "2", "--round must be 1 or 2");
   const round = Number(roundString);
-  if (command === "packet") {
-    const path = values.request;
-    return { output: packet(frozen, artifact, round, required("lens"), path ? readText(path) : undefined), exit: 0 };
-  }
-  if (command === "template") return { output: template(frozen, artifact, round, required("lens")), exit: 0 };
+  const request = values.request === undefined ? undefined : readText(required("request"));
+  if (command === "packet") return { output: packet(frozen, artifact, round, required("lens"), request), exit: 0 };
+  if (command === "template") return { output: template(frozen, artifact, round, required("lens"), request), exit: 0 };
   const report = assess({
-    frozen, artifact, round, receipts: readJson(required("receipts")),
+    frozen, artifact, round, request, receipts: readJson(required("receipts")),
     numericEvidence: values["numeric-evidence"] ? readJson(values["numeric-evidence"]) : undefined,
     prior: values.prior ? readJson(values.prior) : undefined,
   });
