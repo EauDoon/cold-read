@@ -221,6 +221,12 @@ artifact using a new operator run. If the operator transcribed the evidence
 incorrectly, record an attributed correction on the same draft, retain the old
 record and assess again before closure.
 
+If a reader needs to reconsider one finding on the unchanged draft, the
+operator can prepare a single-finding request for that original reader and
+deliver it manually. Recheck the same frozen criterion without disclosing the
+earlier finding or other readers' work. Record the response and the operator's
+decision. Release waits until outstanding requests have decisions.
+
 ### 6. Second round, then stop
 
 Re-read once: go back to step 3 with a fresh evaluator. Stop at whichever comes first:

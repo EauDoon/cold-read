@@ -64,7 +64,7 @@ function consume(snapshot, event) {
     digest === hash(JSON.stringify(entry)), "journal chain mismatch");
   const bytes = Buffer.byteLength(encoded(event));
   requireCase(bytes <= maxEvent && snapshot.bytes + bytes <= maxJournal && entry.seq <= maxEvents, "case size limit reached");
-  snapshot.state = transition(snapshot.state, entry.kind, entry.data);
+  snapshot.state = transition(snapshot.state, entry.kind, entry.data, digest);
   snapshot.events.push(event);
   snapshot.tip = digest;
   snapshot.bytes += bytes;

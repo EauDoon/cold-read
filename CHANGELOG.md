@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.0, 01-12-2026
+
+An operator can ask the original reader to reassess one finding on an active draft. The private case journal retains the original finding, narrow reply, operator decision and any superseded assessment. An outstanding recheck blocks release. Accepted changes reopen assessment without replacing other findings. Existing cases keep their original fingerprints. See the [single-finding workflow](review/cases.md#ask-the-original-reader-to-reassess-one-finding).
+
 ## 2.4.0, 30-11-2026
 
 Operators can now link an independently retained challenge receipt to a signed response. The follow-up replays the original and successor adjudications, checks current holdings, rejects unrelated decision changes and distinguishes restored evidence, replacements and open exceptions. The operator signs the plan with their own tools; the CLI verifies the signature against a separately pinned Ed25519 public key. Existing case, reconciliation and evidence formats remain readable. See [responding to a challenge](review/reconciliation.md#respond-to-an-evidence-challenge).
