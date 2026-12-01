@@ -137,8 +137,73 @@ function correct(state, v, data) {
   v.report = null;
 }
 
+function pending(version) {
+  return (version?.rechecks ?? []).filter((r) => !r.decision);
+}
+
+function activeReceipt(version, lens) {
+  const receipt = version.receipts.find((item) => item.lens === lens);
+  requireCase(receipt, "recheck requires an accepted receipt for that lens");
+  return receipt;
+}
+
+export function findingPacket(state, request) {
+  const version = current(state);
+  const { requestId, lens, criterion } = request;
+  const packet = { format: "cold-read.finding-request/1", requestId, artifactId: version.artifactId,
+    artifact: version.artifact, round: version.round, lens };
+  if (lens === "brief") return { ...packet, criterion: { id: "brief" }, request: state.request };
+  return { ...packet, criterion: state.frozen.rubric.criteria.find((item) => item.id === criterion) };
+}
+
+function applyRecheck(state, v, kind, data, eventId) {
+  if (kind === "finding-request") {
+    fields(data, ["lens", "criterion", "nonce"]);
+    requireCase(typeof eventId === "string" && /^[a-f0-9]{64}$/.test(eventId), "request requires a journal event fingerprint");
+    requireCase(typeof data.nonce === "string" && /^[a-f0-9]{32}$/.test(data.nonce), "invalid request nonce");
+    const receipt = activeReceipt(v, data.lens);
+    const original = receipt.findings.find((f) => f.criterion === data.criterion);
+    requireCase(original, "criterion was not assigned to this receipt");
+    requireCase(!pending(v).some((r) => r.lens === data.lens && r.criterion === data.criterion), "finding already has an outstanding request");
+    v.rechecks ??= [];
+    v.rechecks.push({ requestId: eventId, lens: data.lens, criterion: data.criterion, previousId: activeRecordId(v, "receipt", receipt),
+      original, reply: null, decision: null, changeId: null });
+    return;
+  }
+  const recheck = v.rechecks?.find((r) => r.requestId === data?.requestId);
+  requireCase(recheck && !recheck.decision, "request is unknown or already decided");
+  if (kind === "finding-submit") fields(data, ["requestId", "reader", "finding"]);
+  else {
+    fields(data, ["requestId", "operator", "reason", "decision"]);
+    requireCase(typeof data.operator === "string" && id.test(data.operator) && nonblank(data.reason), "decision needs an operator ID and reason");
+    requireCase(["accept", "dismiss"].includes(data.decision), "unknown recheck decision");
+    if (data.decision === "dismiss") {
+      recheck.decision = data;
+      return;
+    }
+  }
+  const receipt = activeReceipt(v, recheck.lens);
+  requireCase(activeRecordId(v, "receipt", receipt) === recheck.previousId, "receipt changed; dismiss this stale request and reissue");
+  const reply = kind === "finding-submit" ? data : recheck.reply;
+  requireCase(reply && reply.reader === receipt.reader && reply.finding?.criterion === recheck.criterion, "reply must use the original reader label and assigned criterion");
+  const replacement = { ...receipt, findings: receipt.findings.map((item) => item.criterion === recheck.criterion ? reply.finding : item) };
+  if (kind === "finding-submit") {
+    requireCase(!recheck.reply, "request already has a reply");
+    const updated = v.receipts.map((item) => item === receipt ? replacement : item);
+    assessment(state, v, updated, v.evidence);
+    recheck.reply = data;
+    return;
+  }
+  if (!equal(replacement, receipt)) {
+    correct(state, v, { round: v.round, artifactId: v.artifactId, target: "receipt", previousId: recheck.previousId,
+      operator: data.operator, reason: data.reason, replacement });
+    recheck.changeId = v.corrections.at(-1).changeId;
+  }
+  recheck.decision = data;
+}
+
 // Every action, including a restored event, passes through the same transition checks.
-export function transition(state, kind, data) {
+export function transition(state, kind, data, eventId) {
   if (kind === "open") {
     requireCase(!state, "case already exists");
     fields(data, ["rubric"], ["request"]);
@@ -158,6 +223,7 @@ export function transition(state, kind, data) {
       version.trackRecomputes = true;
     }
     if (round > 1) {
+      requireCase(!pending(current(state)).length, "resolve outstanding rechecks before starting another version");
       requireCase(round === 2 && state.frozen.rubric.tier === "FULL", "version limit reached");
       // The existing assessor verifies the completed blocked prior, changed bytes and brief identity.
       assessment(state, version, [], []);
@@ -166,6 +232,10 @@ export function transition(state, kind, data) {
     return state;
   }
   const v = current(state);
+  if (["finding-request", "finding-submit", "finding-decide"].includes(kind)) {
+    applyRecheck(state, v, kind, data, eventId);
+    return state;
+  }
   if (kind === "upgrade") {
     fields(data, []);
     requireCase(needsUpgrade(state), "this case does not need an upgrade");
@@ -182,6 +252,7 @@ export function transition(state, kind, data) {
     requireCase(typeof data.operator === "string" && id.test(data.operator) && nonblank(data.reason), "closure needs operator ID and reason");
     requireCase(typeof data.acknowledgeNotes === "boolean" && ["release", "hold"].includes(data.decision), "invalid close decision");
     if (data.decision === "release") {
+      requireCase(!pending(v).length, "release requires a decision on each outstanding recheck");
       requireCase(v.report.verdict !== "BLOCKED" && v.receipts.length === state.frozen.rubric.lenses.length, "release requires every receipt and a non-blocking assessment");
       requireCase(v.report.verdict === "CLEAN" || data.acknowledgeNotes, "operator must acknowledge open notes");
     }
@@ -230,9 +301,13 @@ export function summary(state) {
   const pendingEvidence = state.frozen.rubric.criteria.filter((c) => c.numeric &&
     !v?.evidence.some((e) => e.criterion === c.id && (!carried.includes(c.id) || freshRun(state, e)))).map((c) => c.id);
   const migrationRequired = needsUpgrade(state);
+  const pendingRechecks = pending(v).map((r) => ({ requestId: r.requestId, lens: r.lens, criterion: r.criterion,
+    phase: r.reply ? "awaiting-operator" : "awaiting-reader",
+    stale: activeRecordId(v, "receipt", activeReceipt(v, r.lens)) !== r.previousId }));
   let next = "add an artifact version";
   if (state.closure) next = "closed";
   else if (migrationRequired) next = "upgrade the open 2.0 round before continuing";
+  else if (pendingRechecks.length) next = "resolve outstanding finding rechecks";
   else if (v?.report) {
     const revisable = v.round === 1 && state.frozen.rubric.tier === "FULL" && (v.report.failures.length || v.evidence.some((e) => !e.matchesArtifact)) && !pendingReceipt.length;
     next = revisable ? "revise the artifact or close the case on hold" : "record the operator closure";
@@ -243,7 +318,7 @@ export function summary(state) {
       ? "record the required independent recomputes or close on hold" : "record independent recomputes or assess with unchecked criteria";
     else next = "assess the round";
   }
-  return { ...(migrationRequired ? { migrationRequired } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
+  return { ...(migrationRequired ? { migrationRequired } : {}), ...(v?.rechecks ? { pendingRechecks } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
     reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: state.closure?.decision ?? null, next };
 }
 
@@ -251,6 +326,7 @@ export function exportLedger(state) {
   requireCase(state.closure, "close the case before exporting a ledger");
   return { format: "cold-read.case-ledger/1", rounds: state.versions.map((v) => ({
     ...ledger(v.report),
+    ...(v.rechecks ? { recheckCount: v.rechecks.length, undecidedRechecks: pending(v).length } : {}),
     ...(v.corrections?.length ? { amendmentCount: v.corrections.length } : {}),
     ...(v.report.numericRegression ? { openPriorCalculations: v.report.numericRegression.unresolved.length } : {})
   })),

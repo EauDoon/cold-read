@@ -1,10 +1,12 @@
 #!/usr/bin/env node
+import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { append, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
-import { current, equal, exportLedger, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
+import { current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens"],
+  "finding-request": ["lens", "criterion"], "finding-submit": ["file"], "finding-decide": ["file"],
   upgrade: [], records: [], correct: ["file"], receipt: ["file"], evidence: ["file"], preview: [], assess: [], close: ["file"],
   status: [], history: [], inspect: ["round"], ledger: [], audit: [], backup: ["file"], restore: ["file"]
 };
@@ -13,6 +15,8 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   version --case DIR --artifact FILE
   handoff|template --case DIR --lens LENS
   receipt|evidence|correct|close --case DIR --file FILE
+  finding-request --case DIR --lens LENS --criterion ID
+  finding-submit|finding-decide --case DIR --file FILE
   preview|assess|records|status|history|ledger|audit --case DIR
   inspect --case DIR --round 1|2
   upgrade --case DIR (for an affected open 2.0 round)
@@ -69,6 +73,30 @@ function run([command, ...args]) {
       if (!current(state).migration) save("upgrade", {});
       break;
     case "records": return records(current(state));
+    case "finding-request": {
+      requireCase(!state.closure, "case is closed");
+      const v = current(state);
+      const lens = required("lens");
+      const criterion = required("criterion");
+      let request = v.rechecks?.find((r) => r.lens === lens && r.criterion === criterion && !r.decision);
+      if (!request) {
+        save(command, { lens, criterion, nonce: randomBytes(16).toString("hex") });
+        request = v.rechecks.at(-1);
+      } else {
+        const pending = summary(state).pendingRechecks.find((row) => row.requestId === request.requestId);
+        requireCase(!pending.stale, "dismiss the stale request before reissuing");
+      }
+      return findingPacket(state, request);
+    }
+    case "finding-submit":
+    case "finding-decide": {
+      requireCase(!state.closure, "case is closed");
+      const input = jsonFile("file");
+      const existing = current(state).rechecks?.find((r) => r.requestId === input?.requestId);
+      const saved = command === "finding-submit" ? existing?.reply : existing?.decision;
+      if (!saved || !equal(saved, input)) save(command, input);
+      break;
+    }
     case "correct": {
       const change = jsonFile("file");
       const v = current(state);
@@ -100,7 +128,9 @@ function run([command, ...args]) {
     case "assess": {
       if (command === "assess" && !current(state).report) save("assess", {});
       const report = preview(state);
-      return { reportId: hash(JSON.stringify(report)), report, finalized: Boolean(current(state).report) };
+      const outstanding = state.closure ? 0 : (summary(state).pendingRechecks?.length ?? 0);
+      return { reportId: hash(JSON.stringify(report)), report, finalized: Boolean(current(state).report),
+        ...(outstanding ? { releaseBlockedByRechecks: outstanding } : {}) };
     }
     case "close": {
       const decision = jsonFile("file");
@@ -114,7 +144,7 @@ function run([command, ...args]) {
 try {
   const result = run(process.argv.slice(2));
   console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2));
-  if (["assess", "preview"].includes(process.argv[2]) && result.report?.verdict === "BLOCKED") process.exitCode = 2;
+  if (["assess", "preview"].includes(process.argv[2]) && (result.report?.verdict === "BLOCKED" || result.releaseBlockedByRechecks)) process.exitCode = 2;
 } catch (error) {
   console.error("cold-read case:", error instanceof SyntaxError ? "invalid JSON input" : error.message);
   process.exitCode = 1;

@@ -167,3 +167,60 @@ The stateless `scripts/review.mjs` commands and `cold-read.local/v2` files remai
 To check the migration on a copy, compare the old assessment with the case preview using the same inputs. Inspect the first round, close the case, export its ledger, then back up and restore to a fresh directory. The restored tip, history, round and decision should match. Run the repository regression checks with `npm test`, `npm run evals` and `npm run check`.
 
 If two independent cases reviewed the same work, use the [reconciliation guide](reconciliation.md) to compare their sealed outcomes and preserve both decisions.
+
+## Ask the original reader to reassess one finding
+
+Use this workflow when an accepted receipt needs a second look on the **same draft**. For example, a reader who passed a quoted total may reconsider what the source actually supports. A case operator selects the finding, gives the packet to the original reader, imports their reply and explicitly decides whether to apply it.
+
+1. Read the case status and audit tip. Generate the packet from the current round and accepted receipt. In this example the lens is `evidence` and the criterion is `sum`.
+
+   ```sh
+   node scripts/case.mjs finding-request --case "$case_dir" --lens evidence --criterion sum \
+     --expect-tip "$saved_tip" > "$work/recheck.json"
+   ```
+
+   Inspect the packet before sharing it. It contains the exact artifact, one frozen criterion and routing metadata. A brief-lens request uses criterion `brief` and includes the original request. Other rubric rules, earlier findings, operator notes, identities and prior verdicts remain in the journal. This packet still contains the full draft. Send it through the approved channel yourself. Reissuing an outstanding, current request returns the same packet. Starting a new request after a decision creates a new ID.
+
+2. Have the original reader return their assigned opaque label, the packet's `requestId` and exactly one finding. For instance, on a draft that actually contains the quoted text, a response might be:
+
+   ```json
+   {
+     "requestId": "<ID from recheck.json>",
+     "reader": "ReaderA",
+     "finding": {
+       "criterion": "sum",
+       "status": "FAIL",
+       "quote": "Total: 250 USD",
+       "note": "The quoted total differs from the sum of the two source rows."
+     }
+   }
+   ```
+
+   A FAIL requires a verbatim draft quote and a note. The ordinary receipt rules for PASS, UNCHECKED and numeric findings also apply. The recheck uses the same reader label as the original receipt. The operator verifies who actually returned the message through their chosen channel.
+
+   ```sh
+   node scripts/case.mjs finding-submit --case "$case_dir" --file "$work/reader-reply.json"
+   node scripts/case.mjs inspect --case "$case_dir" --round 1
+   ```
+
+3. Inspect the original finding and the proposed change under `rechecks`. Submitting evidence leaves the accepted findings intact. To apply the reply, supply an operator decision like this one:
+
+   ```json
+   {
+     "requestId": "<ID from recheck.json>",
+     "decision": "accept",
+     "operator": "CoordinatorA",
+     "reason": "Checked the revised reading against the two source rows."
+   }
+   ```
+
+   ```sh
+   node scripts/case.mjs finding-decide --case "$case_dir" --file "$work/recheck-decision.json"
+   node scripts/case.mjs assess --case "$case_dir"
+   ```
+
+   An accepted change creates an attributed correction of that one finding. Reassessment issues a new report ID. Inspect the original finding, returned reply, decision and superseded assessment in the private journal. A matching reply can be accepted without changing the receipt or its assessment. To decline or cancel a request, use `dismiss` with a reason. Dismissal is available before a reply arrives.
+
+While a request is outstanding, release and draft revision are blocked. Preview and assessment report the currently accepted findings, include `releaseBlockedByRechecks`, and exit 2. Status identifies requests awaiting the reader or the operator. The operator can still close explicitly on hold, which seals all outstanding work and keeps it available for inspection. A closed case accepts no more responses.
+
+Requests bind the exact accepted receipt. If a normal correction or another accepted recheck changes that receipt, other outstanding requests on it become stale. Dismiss the stale request and issue a fresh one. A change to another lens leaves the selected receipt alone. Identical submissions and decisions can be retried without duplicating the event. Backup and restore retain the request IDs, replies and decisions. Use 2.5 or newer to replay a journal containing these events; pre-existing journals retain their original audit tips and closure references.
