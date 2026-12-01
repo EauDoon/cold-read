@@ -9,6 +9,8 @@ const MiB = 1024 * 1024;
 const maxJournal = 96 * MiB;
 const maxEvent = 40 * MiB;
 const maxEvents = 256;
+// A release at the ordinary journal limit still has room for its single terminal notice.
+const withdrawalReserve = 2048;
 const filename = (seq) => String(seq).padStart(5, "0") + ".json";
 const encoded = (event) => JSON.stringify(event) + "\n";
 
@@ -35,12 +37,13 @@ function syncDir(dir) {
 }
 
 // Commit with a hard link: two operators targeting the same next sequence cannot overwrite one another.
-export function writeNew(file, body) {
+export function writeNew(file, body, beforePublish) {
   const dir = dirname(file);
   const tmp = join(dir, ".pending-" + randomUUID());
   const fd = openSync(tmp, "wx", 0o600);
   try {
     try { writeFileSync(fd, body); fsyncSync(fd); } finally { closeSync(fd); }
+    if (beforePublish) beforePublish();
     linkSync(tmp, file);
     syncDir(dir);
   } finally { unlinkSync(tmp); }
@@ -63,8 +66,13 @@ function consume(snapshot, event) {
     typeof entry.kind === "string" && Object.hasOwn(entry, "data") &&
     digest === hash(JSON.stringify(entry)), "journal chain mismatch");
   const bytes = Buffer.byteLength(encoded(event));
-  requireCase(bytes <= maxEvent && snapshot.bytes + bytes <= maxJournal && entry.seq <= maxEvents, "case size limit reached");
-  snapshot.state = transition(snapshot.state, entry.kind, entry.data, digest);
+  const terminal = entry.kind === "withdraw";
+  // The digest is excluded from its own hash. Pin its serialized position as written by envelope().
+  if (terminal) requireCase(Object.keys(event).at(-1) === "digest", "noncanonical withdrawal event");
+  requireCase(bytes <= (terminal ? withdrawalReserve : maxEvent) &&
+    snapshot.bytes + bytes <= maxJournal + (terminal ? withdrawalReserve : 0) &&
+    entry.seq <= maxEvents + Number(terminal), "case size limit reached");
+  snapshot.state = transition(snapshot.state, entry.kind, entry.data, digest, entry.previous);
   snapshot.events.push(event);
   snapshot.tip = digest;
   snapshot.bytes += bytes;
@@ -74,11 +82,12 @@ export function loadCase(dir) {
   const stat = lstatSync(dir);
   requireCase(stat.isDirectory() && !(stat.mode & 0o077), "case must be a private directory (0700)");
   const files = readdirSync(dir).filter((name) => !/^\.pending-[a-f0-9-]{36}$/.test(name)).sort();
-  requireCase(files.length > 0 && files.length <= maxEvents, "empty or oversized case journal");
+  requireCase(files.length > 0 && files.length <= maxEvents + 1, "empty or oversized case journal");
   const snapshot = fresh();
   for (const [i, file] of files.entries()) {
     requireCase(file === filename(i + 1), "unexpected file or gap in journal");
-    const entry = readText(join(dir, file), Math.min(maxEvent, maxJournal - snapshot.bytes));
+    const remaining = snapshot.state?.closure ? withdrawalReserve : Math.min(maxEvent, maxJournal - snapshot.bytes);
+    const entry = readText(join(dir, file), remaining);
     const event = JSON.parse(entry);
     requireCase(entry === encoded(event), "noncanonical journal entry");
     consume(snapshot, event);
@@ -108,7 +117,20 @@ export function openCase(dir, data) {
 }
 
 export function append(dir, snapshot, kind, data) {
-  const event = envelope(snapshot.events.length + 1, snapshot.tip, kind, data);
+  commitEvent(dir, snapshot, envelope(snapshot.events.length + 1, snapshot.tip, kind, data));
+}
+
+export function applyWithdrawal(dir, snapshot, notice, pin) {
+  requireCase(notice?.format === "cold-read.withdrawal/1" && Object.keys(notice).length === 2 &&
+    notice.event?.kind === "withdraw" && notice.event.digest === pin, "withdrawal notice differs from retained pin");
+  if (snapshot.tip === pin) {
+    requireCase(encoded(notice.event) === encoded(snapshot.events.at(-1)), "withdrawal differs from recorded event");
+    return;
+  }
+  commitEvent(dir, snapshot, notice.event);
+}
+
+function commitEvent(dir, snapshot, event) {
   consume(snapshot, event);
   try { writeNew(join(dir, filename(event.seq)), encoded(event)); }
   catch (e) {
@@ -125,7 +147,7 @@ export function backup(dir, snapshot, file) {
 export function restore(dir, file, expected) {
   const bundle = JSON.parse(readText(file, maxJournal + MiB));
   requireCase(bundle?.format === format && Array.isArray(bundle.events) && bundle.events.length > 0 &&
-    bundle.events.length <= maxEvents, "invalid case backup");
+    bundle.events.length <= maxEvents + 1, "invalid case backup");
   const snapshot = fresh();
   for (const event of bundle.events) consume(snapshot, event);
   requireCase(bundle.tip === snapshot.tip && (!expected || expected === snapshot.tip), "backup tip mismatch");

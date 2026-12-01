@@ -24,7 +24,7 @@ Case directory names and filenames start with an ASCII letter or digit and may c
 node scripts/delivery.mjs check --manifest manifest.json --cases cases --files outbox
 ```
 
-A ready result includes a plan fingerprint. Save it independently before packing. A blocked result exits with status 2 and gives a status for each manifest slot, numbered from 1, and a count of unexpected directory entries. A missing, changed or unreadable file blocks the entire delivery. A stale tip, invalid journal, open case or case closed on hold also blocks it. The CLI counts every unexpected entry, including hidden files and subdirectories. It reads only the candidate files named in the manifest.
+A ready result includes a plan fingerprint. Save it independently before packing. A blocked result exits with status 2 and gives a status for each manifest slot, numbered from 1, and a count of unexpected directory entries. A missing, changed or unreadable file blocks the entire delivery. A stale tip, invalid journal, open case, case closed on hold or withdrawn release also blocks it. See [withdraw a release](withdrawal.md) if a defect surfaces after closure. The CLI counts every unexpected entry, including hidden files and subdirectories. It reads only the candidate files named in the manifest.
 
 Correct the candidate or select the intended approved case and rerun the check. If a different artifact is required, review it through the case workflow. Changing a case tip in the manifest requires independent confirmation of that closure. Preserve the original plan when comparing replacements.
 
@@ -38,7 +38,7 @@ node scripts/delivery.mjs verify --manifest manifest.json --cases cases \
   --archive approved.tar --expect-plan "$approved_plan" --expect-archive "$archive_sha256"
 ```
 
-Pack checks the folder again and publishes a new file atomically. Choose a destination outside the outbox and case journals. An existing destination is preserved. Save the returned archive SHA-256 independently. The standard ustar file contains the approved filenames and verified artifact bytes, with fixed metadata and ASCII filename order. The archive itself contains the private draft text; handle it according to its intended audience. CLI receipts include slot numbers, counts and digests. They omit filenames, reader identities, notes and artifact contents.
+Pack checks the folder again and replays each source immediately before publishing a new file atomically. Serialize local withdrawals with packing if multiple operators share a case store. Choose a destination outside the outbox and case journals. An existing destination is preserved. Save the returned archive SHA-256 independently. The standard ustar file contains the approved filenames and verified artifact bytes, with fixed metadata and ASCII filename order. The archive itself contains the private draft text; handle it according to its intended audience. CLI receipts include slot numbers, counts and digests. They omit filenames, reader identities, notes and artifact contents.
 
 Verify replays the sealed journals, reconstructs the exact expected archive, and checks both retained fingerprints. It works with the archive and source cases alone, without extracting archive members or opening the outbox. A malformed input, unsafe destination, mismatched plan or failed archive check exits with status 1. A source that cannot qualify returns the blocked result and exits with status 2.
 

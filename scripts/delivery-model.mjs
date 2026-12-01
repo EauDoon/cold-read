@@ -51,6 +51,7 @@ export function sources(file, cases) {
     try { source = loadCase(physical(member.dir)); }
     catch { return member; }
     if (source.tip !== entry.tip) return { ...member, status:"source-tip-mismatch" };
+    if (source.state.withdrawal) return { ...member, status:"source-withdrawn" };
     if (source.state.closure?.decision !== "release") return { ...member, status:"source-unreleased" };
     const lineage = source.events[0].digest;
     requireCase(!seen.has(lineage), "duplicate source lineage");
@@ -142,7 +143,14 @@ export function publish(members, folder, out) {
     if (dirname(path) === path) break;
   }
   const archive = deliveryArchive(ordered(members));
-  writeNew(dest, archive);
+  writeNew(dest, archive, () => {
+    for (const member of members) {
+      let tip;
+      try { tip = loadCase(physical(member.dir)).tip; }
+      catch { throw new Error("source unavailable before archive publication"); }
+      requireCase(tip === member.pin.tip, "source changed before archive publication");
+    }
+  });
   return hash(archive);
 }
 

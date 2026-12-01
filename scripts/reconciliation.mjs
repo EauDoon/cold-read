@@ -1,4 +1,4 @@
-import { equal, hash, requireCase } from "./case-model.mjs";
+import { effectiveDecision, equal, hash, requireCase } from "./case-model.mjs";
 
 export const fingerprint = (value) => hash(JSON.stringify(value));
 export const isDigest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -35,7 +35,7 @@ function observed(id, left, right, extra = []) {
   const issues = [...extra];
   if (left !== right) issues.push("different-outcomes");
   if ([left, right].some((v) => ["MISSING", "UNCHECKED", "PASS WITH NOTES"].includes(v))) issues.push("incomplete");
-  if ([left, right].some((v) => ["FAIL", "MISMATCH", "BLOCKED", "hold"].includes(v))) issues.push("adverse");
+  if ([left, right].some((v) => ["FAIL", "MISMATCH", "BLOCKED", "hold", "withdrawn"].includes(v))) issues.push("adverse");
   return { id, left, right, issues };
 }
 
@@ -59,7 +59,7 @@ function comparisonRows(left, right) {
       differentResults ? ["different-result-text"] : []));
   }
   rows.push(observed("assessment", rounds[0].report.verdict, rounds[1].report.verdict));
-  rows.push(observed("decision", left.closure.decision, right.closure.decision));
+  rows.push(observed("decision", effectiveDecision(left), effectiveDecision(right)));
   return rows;
 }
 

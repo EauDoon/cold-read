@@ -203,7 +203,7 @@ function applyRecheck(state, v, kind, data, eventId) {
 }
 
 // Every action, including a restored event, passes through the same transition checks.
-export function transition(state, kind, data, eventId) {
+export function transition(state, kind, data, eventId, previous) {
   if (kind === "open") {
     requireCase(!state, "case already exists");
     fields(data, ["rubric"], ["request"]);
@@ -211,6 +211,18 @@ export function transition(state, kind, data, eventId) {
     const brief = frozen.rubric.lenses.includes("brief");
     requireCase(brief ? nonblank(data.request) : !Object.hasOwn(data, "request"), "provide a request only for a routed brief lens");
     return { frozen, request: data.request, versions: [], closure: null };
+  }
+  if (kind === "withdraw") {
+    requireCase(state?.closure?.decision === "release" && !state.withdrawal, "withdrawal requires a current release");
+    fields(data, ["closureTip", "reportId", "artifactId", "reasonCode", "operatorRef", "evidenceRef"]);
+    requireCase(data.closureTip === previous && data.reportId === state.closure.reportId &&
+      data.artifactId === current(state).artifactId, "withdrawal differs from the sealed release");
+    requireCase(["artifact-error", "review-error", "authorization-change"].includes(data.reasonCode), "unknown withdrawal reason");
+    for (const ref of [data.operatorRef, data.evidenceRef]) {
+      requireCase(typeof ref === "string" && /^[a-f0-9]{64}$/.test(ref), "cite the retained records by SHA-256");
+    }
+    state.withdrawal = { ...data, withdrawalTip: eventId };
+    return state;
   }
   requireCase(state && !state.closure, "case is missing or closed");
   if (kind === "version" || kind === "revise") {
@@ -292,6 +304,10 @@ export function transition(state, kind, data, eventId) {
   return state;
 }
 
+export function effectiveDecision(state) {
+  return state.withdrawal ? "withdrawn" : state.closure?.decision ?? null;
+}
+
 export function summary(state) {
   const v = state.versions.at(-1);
   const required = state.frozen.rubric.lenses;
@@ -305,7 +321,8 @@ export function summary(state) {
     phase: r.reply ? "awaiting-operator" : "awaiting-reader",
     stale: activeRecordId(v, "receipt", activeReceipt(v, r.lens)) !== r.previousId }));
   let next = "add an artifact version";
-  if (state.closure) next = "closed";
+  if (state.withdrawal) next = "keep this release withdrawn and review any replacement in a new case";
+  else if (state.closure) next = "closed";
   else if (migrationRequired) next = "upgrade the open 2.0 round before continuing";
   else if (pendingRechecks.length) next = "resolve outstanding finding rechecks";
   else if (v?.report) {
@@ -319,7 +336,7 @@ export function summary(state) {
     else next = "assess the round";
   }
   return { ...(migrationRequired ? { migrationRequired } : {}), ...(v?.rechecks ? { pendingRechecks } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
-    reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: state.closure?.decision ?? null, next };
+    reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: effectiveDecision(state), next };
 }
 
 export function exportLedger(state) {
@@ -330,6 +347,8 @@ export function exportLedger(state) {
     ...(v.corrections?.length ? { amendmentCount: v.corrections.length } : {}),
     ...(v.report.numericRegression ? { openPriorCalculations: v.report.numericRegression.unresolved.length } : {})
   })),
-    decision: state.closure.decision, reportId: state.closure.reportId, acknowledgedNotes: state.closure.acknowledgeNotes };
+    ...(state.withdrawal ? { originalDecision: "release", closureTip: state.withdrawal.closureTip,
+      withdrawalTip: state.withdrawal.withdrawalTip, reasonCode: state.withdrawal.reasonCode } : {}),
+    decision: effectiveDecision(state), reportId: state.closure.reportId, acknowledgedNotes: state.closure.acknowledgeNotes };
 }
 
