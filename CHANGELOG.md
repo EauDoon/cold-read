@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.0, 01-12-2026
+
+An operator can compare an outgoing folder with the last approved version in each pinned case, pack the matched files into a reproducible tar archive and verify that archive after restoring the cases. Existing journals and audit tips stay valid. See [prepare an approved delivery](review/delivery.md).
+
 ## 2.5.0, 01-12-2026
 
 An operator can ask the original reader to reassess one finding on an active draft. The private case journal retains the original finding, narrow reply, operator decision and any superseded assessment. An outstanding recheck blocks release. Accepted changes reopen assessment without replacing other findings. Existing cases keep their original fingerprints. See the [single-finding workflow](review/cases.md#ask-the-original-reader-to-reassess-one-finding).

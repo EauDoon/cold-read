@@ -224,3 +224,7 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 While a request is outstanding, release and draft revision are blocked. Preview and assessment report the currently accepted findings, include `releaseBlockedByRechecks`, and exit 2. Status identifies requests awaiting the reader or the operator. The operator can still close explicitly on hold, which seals all outstanding work and keeps it available for inspection. A closed case accepts no more responses.
 
 Requests bind the exact accepted receipt. If a normal correction or another accepted recheck changes that receipt, other outstanding requests on it become stale. Dismiss the stale request and issue a fresh one. A change to another lens leaves the selected receipt alone. Identical submissions and decisions can be retried without duplicating the event. Backup and restore retain the request IDs, replies and decisions. Use 2.5 or newer to replay a journal containing these events; pre-existing journals retain their original audit tips and closure references.
+
+## Prepare the outgoing files
+
+After release, compare the actual delivery folder with the sealed artifacts and retain a reproducible archive. Follow the [approved delivery guide](delivery.md).
