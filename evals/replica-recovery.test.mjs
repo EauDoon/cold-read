@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync,
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync,
   rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
@@ -17,7 +17,10 @@ const raw = (event) => JSON.stringify(event) + "\n";
 const pins = (checkpoint) => ({genesis:checkpoint.genesis,tip:checkpoint.tip,events:String(checkpoint.events)});
 function copies(f,source) {
   const result = [join(f.root,"copyA"),join(f.root,"copyB")];
-  for (const dir of result) cpSync(source,dir,{recursive:true});
+  for (const dir of result) {
+    mkdirSync(dir,{mode:0o700});
+    for (const file of readdirSync(source)) copyFileSync(join(source,file),join(dir,file));
+  }
   return result;
 }
 
