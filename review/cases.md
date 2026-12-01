@@ -114,7 +114,7 @@ node scripts/case.mjs preview --case "$case_dir"
 node scripts/case.mjs assess --case "$case_dir"
 ```
 
-The previous record ID expires when its correction is applied. Retrying the most recent identical correction without an old tip leaves the journal intact. Reassessment issues a new fingerprint even when a corrected note leaves the verdict unchanged. Close against that new fingerprint. Inspect the round to see its original and replacement records and superseded assessments. The ledger exports amendment counts, and blind packets retain their original fields. Earlier artifact versions and closed cases are sealed.
+The previous record ID expires when its correction is applied. Retrying the most recent identical correction without an old tip leaves the journal intact. Reassessment issues a new fingerprint even when a corrected note leaves the verdict unchanged. Close against that new fingerprint. Inspect the round to see its original and replacement records and superseded assessments. The ledger exports amendment counts, and blind packets retain their original fields. Earlier artifact versions and the original closure stay sealed. To end delivery authority after closure, [withdraw the release](withdrawal.md).
 
 ## Close and export
 

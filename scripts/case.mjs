@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
-import { append, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
+import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
 import { current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens"],
   "finding-request": ["lens", "criterion"], "finding-submit": ["file"], "finding-decide": ["file"],
   upgrade: [], records: [], correct: ["file"], receipt: ["file"], evidence: ["file"], preview: [], assess: [], close: ["file"],
+  withdraw: ["file"], "withdrawal-notice": [], "apply-withdrawal": ["file", "expect-withdrawal"],
   status: [], history: [], inspect: ["round"], ledger: [], audit: [], backup: ["file"], restore: ["file"]
 };
 const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
@@ -17,6 +18,9 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   receipt|evidence|correct|close --case DIR --file FILE
   finding-request --case DIR --lens LENS --criterion ID
   finding-submit|finding-decide --case DIR --file FILE
+  withdraw --case DIR --file DECISION
+  withdrawal-notice --case DIR [--expect-tip WITHDRAWAL_TIP]
+  apply-withdrawal --case DIR --file NOTICE --expect-withdrawal WITHDRAWAL_TIP
   preview|assess|records|status|history|ledger|audit --case DIR
   inspect --case DIR --round 1|2
   upgrade --case DIR (for an affected open 2.0 round)
@@ -56,6 +60,20 @@ function run([command, ...args]) {
     requireCase(["upgrade", "status", "records", "history", "inspect", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
   }
   switch (command) {
+    case "withdraw": {
+      const data = jsonFile("file");
+      if (!state.withdrawal || !equal(snapshot.events.at(-1).data, data)) save("withdraw", data);
+      break;
+    }
+    case "withdrawal-notice":
+      requireCase(state.withdrawal, "case has no withdrawal to export");
+      return { format: "cold-read.withdrawal/1", event: snapshot.events.at(-1) };
+    case "apply-withdrawal": {
+      const pin = required("expect-withdrawal");
+      requireCase(/^[a-f0-9]{64}$/.test(pin), "invalid withdrawal fingerprint");
+      applyWithdrawal(dir, snapshot, JSON.parse(readText(required("file"), 4096)), pin);
+      break;
+    }
     case "status": return { tip: snapshot.tip, ...summary(state) };
     case "audit": return { verified: true, events: snapshot.events.length, tip: snapshot.tip };
     case "history": return snapshot.events.map(({ seq, time, kind, digest }) => ({ seq, time, kind, digest }));
@@ -63,7 +81,7 @@ function run([command, ...args]) {
       const round = required("round");
       requireCase(["1", "2"].includes(round) && state.versions[Number(round) - 1], "unknown artifact version");
       const v = state.versions[Number(round) - 1];
-      return { ...v, ...(v === state.versions.at(-1) && state.closure ? { closure: state.closure } : {}) };
+      return { ...v, ...(v === state.versions.at(-1) && state.closure ? { closure: state.closure, ...(state.withdrawal ? { withdrawal: state.withdrawal } : {}) } : {}) };
     }
     case "backup":
       backup(dir, snapshot, required("file"));
@@ -130,9 +148,11 @@ function run([command, ...args]) {
       const report = preview(state);
       const outstanding = state.closure ? 0 : (summary(state).pendingRechecks?.length ?? 0);
       return { reportId: hash(JSON.stringify(report)), report, finalized: Boolean(current(state).report),
+        ...(state.withdrawal ? { decision: "withdrawn", withdrawalTip: state.withdrawal.withdrawalTip } : {}),
         ...(outstanding ? { releaseBlockedByRechecks: outstanding } : {}) };
     }
     case "close": {
+      requireCase(!state.withdrawal, "withdrawn release cannot be closed again");
       const decision = jsonFile("file");
       if (!equal(state.closure, decision) || !state.closure) save("close", decision);
       break;
@@ -144,7 +164,7 @@ function run([command, ...args]) {
 try {
   const result = run(process.argv.slice(2));
   console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2));
-  if (["assess", "preview"].includes(process.argv[2]) && (result.report?.verdict === "BLOCKED" || result.releaseBlockedByRechecks)) process.exitCode = 2;
+  if (["assess", "preview"].includes(process.argv[2]) && (result.report?.verdict === "BLOCKED" || result.releaseBlockedByRechecks || result.decision === "withdrawn")) process.exitCode = 2;
 } catch (error) {
   console.error("cold-read case:", error instanceof SyntaxError ? "invalid JSON input" : error.message);
   process.exitCode = 1;
