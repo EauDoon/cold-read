@@ -1,0 +1,130 @@
+{
+  "format": "cold-read.case/1",
+  "tip": "9bd9e82aa536434501eb28f99a306a9abbbae38ebb46a318bec62a02555a4868",
+  "events": [
+    {
+      "format": "cold-read.case/1",
+      "seq": 1,
+      "previous": null,
+      "time": "2026-12-01T06:51:41.593Z",
+      "kind": "open",
+      "data": {
+        "rubric": {
+          "tier": "LITE",
+          "lenses": [
+            "all"
+          ],
+          "criteria": [
+            {
+              "id": "intake",
+              "rule": "PRIVATE_RUBRIC Inspect the text."
+            },
+            {
+              "id": "scope",
+              "rule": "Check the scope."
+            },
+            {
+              "id": "date",
+              "rule": "Check the date."
+            }
+          ]
+        }
+      },
+      "digest": "a952ab9236c6891414f00fea36621205867f8db9715987696805ab098aa08f1e"
+    },
+    {
+      "format": "cold-read.case/1",
+      "seq": 2,
+      "previous": "a952ab9236c6891414f00fea36621205867f8db9715987696805ab098aa08f1e",
+      "time": "2026-12-01T06:51:41.782Z",
+      "kind": "version",
+      "data": {
+        "artifact": "Fee is 12 USD."
+      },
+      "digest": "692dac56cfd8faf9cf92d722647083aa01c7ee5c2717147d117eca60ed9345f2"
+    },
+    {
+      "format": "cold-read.case/1",
+      "seq": 3,
+      "previous": "692dac56cfd8faf9cf92d722647083aa01c7ee5c2717147d117eca60ed9345f2",
+      "time": "2026-12-01T06:51:41.892Z",
+      "kind": "dispatch",
+      "data": {
+        "lens": "all"
+      },
+      "digest": "ece4d007d50d36a57cae52e2eed0f147755a7ac851f70d5a91da7e2b885194f8"
+    },
+    {
+      "format": "cold-read.case/1",
+      "seq": 4,
+      "previous": "ece4d007d50d36a57cae52e2eed0f147755a7ac851f70d5a91da7e2b885194f8",
+      "time": "2026-12-01T06:51:42.155Z",
+      "kind": "receipt",
+      "data": {
+        "rubricId": "c54f4250b7385be05dd0d71a89e107be79cb5a96b5de71cf2f7f9f3960ccefb6",
+        "artifactId": "c910c01892e19df5e6a6844fad3443970351d93ba34f89ab329d0841f5ff7168",
+        "round": 1,
+        "lens": "all",
+        "reader": "PrivateReader",
+        "findings": [
+          {
+            "criterion": "intake",
+            "status": "PASS",
+            "note": "PRIVATE_FINDING_NOTE"
+          },
+          {
+            "criterion": "scope",
+            "status": "PASS",
+            "note": "PRIVATE_FINDING_NOTE"
+          },
+          {
+            "criterion": "date",
+            "status": "PASS",
+            "note": "PRIVATE_FINDING_NOTE"
+          }
+        ]
+      },
+      "digest": "e134a33dd6b714bfc641b875b4382e780c97ae59dd4de8fd02f7216fbf7714e4"
+    },
+    {
+      "format": "cold-read.case/1",
+      "seq": 5,
+      "previous": "e134a33dd6b714bfc641b875b4382e780c97ae59dd4de8fd02f7216fbf7714e4",
+      "time": "2026-12-01T06:51:42.252Z",
+      "kind": "assess",
+      "data": {},
+      "digest": "deb4a949e9b576e7c903f9998e55ff40da12118c009457d8f2a77199777b2b82"
+    },
+    {
+      "format": "cold-read.case/1",
+      "seq": 6,
+      "previous": "deb4a949e9b576e7c903f9998e55ff40da12118c009457d8f2a77199777b2b82",
+      "time": "2026-12-01T06:51:42.373Z",
+      "kind": "close",
+      "data": {
+        "operator": "PrivateOperator",
+        "reason": "PRIVATE_CLOSE_REASON",
+        "reportId": "5f738f9883fafb669113864f811c233895755064959a863b1a134b18c4ea1589",
+        "decision": "release",
+        "acknowledgeNotes": false
+      },
+      "digest": "fd2814a46ad3d6cb8260cdb0028ba4f8bace313c99cf5981ec071abec7f71d62"
+    },
+    {
+      "format": "cold-read.case/1",
+      "seq": 7,
+      "previous": "fd2814a46ad3d6cb8260cdb0028ba4f8bace313c99cf5981ec071abec7f71d62",
+      "time": "2026-12-01T06:51:43.135Z",
+      "kind": "withdraw",
+      "data": {
+        "closureTip": "fd2814a46ad3d6cb8260cdb0028ba4f8bace313c99cf5981ec071abec7f71d62",
+        "artifactId": "c910c01892e19df5e6a6844fad3443970351d93ba34f89ab329d0841f5ff7168",
+        "reportId": "5f738f9883fafb669113864f811c233895755064959a863b1a134b18c4ea1589",
+        "reasonCode": "artifact-error",
+        "operatorRef": "291101a07fe980e93b900ae85c9eb824f9e7e93d0d754be7440b9386b615cad7",
+        "evidenceRef": "d9f533ca8b8b6999c36c5cbd01e12d2cae1f479cb2d1680ad452073f5cb6100c"
+      },
+      "digest": "9bd9e82aa536434501eb28f99a306a9abbbae38ebb46a318bec62a02555a4868"
+    }
+  ]
+}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.0, 01-12-2026
+
+An operator can start a separate review for a withdrawn artifact with the original rubric, brief and a frozen correction plan. The replacement requires new artifact bytes, fresh reader labels and passing findings on named changes. Both pinned journals and the original supporting evidence reproduce the correction proof. See [review a replacement](review/replacement.md).
+
 ## 2.7.0, 01-12-2026
 
 An operator can withdraw a specific release after discovering a problem. A terminal event preserves the historical assessment and records the change in delivery authority. A second operator can apply the pinned notice to a copy restored at the original closure and reproduce the same journal tip. Current deliveries and comparisons account for the withdrawal. Existing case journals and archives retain their fingerprints. See [withdraw a release](review/withdrawal.md).
