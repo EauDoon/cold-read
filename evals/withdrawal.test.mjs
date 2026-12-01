@@ -86,6 +86,9 @@ with tarfile.open(sys.argv[2], 'r:') as tar:
   const damaged = structuredClone(notice);
   damaged.event.data.reasonCode = "review-error";
   apply(replica,f.put("wrong.json",damaged),newTip,1);
+  const {digest, ...fields} = notice.event;
+  const moved = {...notice, event:{digest, ...fields}};
+  apply(replica,f.put("reordered.json",moved),newTip,1);
   assert.equal(f.run(replica,"audit").tip,a.tip);
   assert.equal(f.run(b.case,"audit").tip,b.tip);
   assert.deepEqual(apply(replica,noticePath,newTip),withdrawn);

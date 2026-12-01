@@ -67,6 +67,8 @@ function consume(snapshot, event) {
     digest === hash(JSON.stringify(entry)), "journal chain mismatch");
   const bytes = Buffer.byteLength(encoded(event));
   const terminal = entry.kind === "withdraw";
+  // The digest is excluded from its own hash. Pin its serialized position as written by envelope().
+  if (terminal) requireCase(Object.keys(event).at(-1) === "digest", "noncanonical withdrawal event");
   requireCase(bytes <= (terminal ? withdrawalReserve : maxEvent) &&
     snapshot.bytes + bytes <= maxJournal + (terminal ? withdrawalReserve : 0) &&
     entry.seq <= maxEvents + Number(terminal), "case size limit reached");
