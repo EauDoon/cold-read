@@ -175,6 +175,8 @@ All three commands run in CI on every push to `main` and every pull request. The
 
 For durable reviews, follow the [operator case guide](review/cases.md) to keep versions, handoffs, closing evidence and backups together. Use a [single-finding recheck](review/cases.md#ask-the-original-reader-to-reassess-one-finding) when the original reader needs to reconsider one check. When independent cases cover the same draft, use the [reconciliation guide](review/reconciliation.md) to identify differing outcomes, record a decision and verify it against both original journals. To challenge an adjudication, check its cited evidence against independently retained files and keep the resulting receipt. An operator can link that challenge to a signed response and verify the successor against current holdings.
 
+When the drafts are approved, [check the outgoing files against their sealed cases](review/delivery.md), create a portable tar archive and verify its exact bytes after recovery.
+
 Use the [stateless review CLI](review/README.md) to freeze a rubric, create an input packet for each reader, and reconcile their findings against the exact text under review. It does not contact a model, run a reader's code, or send anything. The Markdown skill remains the primary workflow.
 
 ## Maintaining the skill
