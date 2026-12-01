@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from "node:fs";
-import { join, resolve as absolute } from "node:path";
+import { basename, dirname, join, resolve as absolute } from "node:path";
 import { equal, requireCase } from "./case-model.mjs";
 import { fingerprint } from "./reconciliation.mjs";
 
@@ -86,6 +86,13 @@ function fileDigest(root, name, remaining) {
     requireCase(sameFile(before, after) && sameFile(after, entry), "evidence changed while reading; retry with a stable copy");
     return { digest: sha.digest("hex"), size, stable: after };
   } finally { closeSync(fd); }
+}
+
+export function heldEvidenceRef(path) {
+  const root = dirname(absolute(path));
+  const observed = fileDigest(root, basename(path), maxFile);
+  requireCase(observed.digest && observed.size > 0, "supply a nonempty regular evidence file");
+  return observed.digest;
 }
 
 export function checkEvidence(record, inventory, directory) {

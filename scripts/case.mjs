@@ -81,7 +81,7 @@ function run([command, ...args]) {
       const round = required("round");
       requireCase(["1", "2"].includes(round) && state.versions[Number(round) - 1], "unknown artifact version");
       const v = state.versions[Number(round) - 1];
-      return { ...v, ...(v === state.versions.at(-1) && state.closure ? { closure: state.closure, ...(state.withdrawal ? { withdrawal: state.withdrawal } : {}) } : {}) };
+      return { ...v, ...(state.replacement ? { replacement: state.replacement } : {}), ...(v === state.versions.at(-1) && state.closure ? { closure: state.closure, ...(state.withdrawal ? { withdrawal: state.withdrawal } : {}) } : {}) };
     }
     case "backup":
       backup(dir, snapshot, required("file"));

@@ -18,6 +18,47 @@ function fields(value, required, optional = []) {
   requireCase(Object.keys(value).every((key) => [...required, ...optional].includes(key)), "unknown field");
 }
 
+const isPin = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+export const readerRef = (tip, label) => recordId([tip, label.toLowerCase()]);
+export function occursOnce(text, quote) {
+  const index = text.indexOf(quote);
+  return index >= 0 && text.indexOf(quote, index + 1) < 0;
+}
+
+export function validateReplacement(plan, rubric) {
+  fields(plan, ["lineage", "withdrawalTip", "artifactId", "reportId", "evidenceRef", "readerRefs", "changes"]);
+  requireCase([plan.lineage, plan.withdrawalTip, plan.artifactId, plan.reportId, plan.evidenceRef].every(isPin), "invalid predecessor pins");
+  requireCase(Array.isArray(plan.readerRefs) && plan.readerRefs.length > 0 && plan.readerRefs.length <= 12 &&
+    plan.readerRefs.every(isPin) && equal(plan.readerRefs, [...new Set(plan.readerRefs)].sort()), "invalid predecessor reader references");
+  requireCase(Array.isArray(plan.changes) && plan.changes.length > 0 && plan.changes.length <= rubric.criteria.length, "select one or more original criteria");
+  const used = new Set();
+  for (const change of plan.changes) {
+    fields(change, ["criterion", "before", "after"]);
+    const { criterion, before, after } = change;
+    requireCase(rubric.criteria.some((c) => c.id === criterion) && !used.has(criterion), "unknown or repeated replacement criterion");
+    requireCase([before, after].every((s) => nonblank(s) && Buffer.byteLength(s) <= 4096) && before !== after, "invalid replacement excerpts");
+    used.add(criterion);
+  }
+}
+
+function missingReplacementNumbers(state, v) {
+  return state.replacement?.changes.filter(({ criterion }) => state.frozen.rubric.criteria.find((c) => c.id === criterion).numeric &&
+    !v.evidence.some((e) => e.criterion === criterion)).map((c) => c.criterion) ?? [];
+}
+
+function checkReplacementFindings(state, v) {
+  for (const { criterion } of state.replacement.changes) {
+    for (const lens of state.frozen.rubric.lenses.filter((l) => l !== "brief")) {
+      const receipt = v.receipts.find((r) => r.lens === lens);
+      requireCase(receipt?.findings.some((f) => f.criterion === criterion && f.status === "PASS"), "every assigned lens must pass each replacement criterion");
+    }
+    if (state.frozen.rubric.criteria.find((c) => c.id === criterion).numeric) {
+      requireCase(v.evidence.some((e) => e.criterion === criterion && e.artifactId === v.artifactId && e.matchesArtifact),
+        "replacement numeric criterion needs a matching recompute");
+    }
+  }
+}
+
 export function current(state) {
   const revision = state.versions.at(-1);
   requireCase(revision, "add an artifact version first");
@@ -206,11 +247,16 @@ function applyRecheck(state, v, kind, data, eventId) {
 export function transition(state, kind, data, eventId, previous) {
   if (kind === "open") {
     requireCase(!state, "case already exists");
-    fields(data, ["rubric"], ["request"]);
+    fields(data, ["rubric"], ["request", "replacement"]);
     const frozen = freeze(data.rubric);
     const brief = frozen.rubric.lenses.includes("brief");
     requireCase(brief ? nonblank(data.request) : !Object.hasOwn(data, "request"), "provide a request only for a routed brief lens");
-    return { frozen, request: data.request, versions: [], closure: null };
+    const opened = { frozen, request: data.request, versions: [], closure: null };
+    if (Object.hasOwn(data, "replacement")) {
+      validateReplacement(data.replacement, frozen.rubric);
+      opened.replacement = data.replacement;
+    }
+    return opened;
   }
   if (kind === "withdraw") {
     requireCase(state?.closure?.decision === "release" && !state.withdrawal, "withdrawal requires a current release");
@@ -228,6 +274,12 @@ export function transition(state, kind, data, eventId, previous) {
   if (kind === "version" || kind === "revise") {
     fields(data, ["artifact"]);
     requireCase(nonblank(data.artifact), "artifact must be nonblank text");
+    if (state.replacement) {
+      requireCase(hash(data.artifact) !== state.replacement.artifactId, "replacement requires changed artifact bytes");
+      for (const { before, after } of state.replacement.changes) {
+        requireCase(!data.artifact.includes(before) && occursOnce(data.artifact, after), "replacement text does not satisfy the frozen change");
+      }
+    }
     const round = state.versions.length + 1;
     const version = { round, artifact: data.artifact, artifactId: hash(data.artifact), dispatched: [], receipts: [], evidence: [], report: null };
     if (kind === "revise") {
@@ -264,6 +316,7 @@ export function transition(state, kind, data, eventId, previous) {
     requireCase(typeof data.operator === "string" && id.test(data.operator) && nonblank(data.reason), "closure needs operator ID and reason");
     requireCase(typeof data.acknowledgeNotes === "boolean" && ["release", "hold"].includes(data.decision), "invalid close decision");
     if (data.decision === "release") {
+      if (state.replacement) checkReplacementFindings(state, v);
       requireCase(!pending(v).length, "release requires a decision on each outstanding recheck");
       requireCase(v.report.verdict !== "BLOCKED" && v.receipts.length === state.frozen.rubric.lenses.length, "release requires every receipt and a non-blocking assessment");
       requireCase(v.report.verdict === "CLEAN" || data.acknowledgeNotes, "operator must acknowledge open notes");
@@ -285,6 +338,9 @@ export function transition(state, kind, data, eventId, previous) {
   } else if (kind === "receipt") {
     requireCase(v.dispatched.includes(data?.lens), "lens has no recorded handoff");
     assessment(state, v, [...v.receipts, data], v.evidence);
+    if (state.replacement) {
+      requireCase(!state.replacement.readerRefs.includes(readerRef(state.replacement.withdrawalTip, data.reader)), "replacement requires a fresh reader label");
+    }
     v.receipts.push(data);
   } else if (kind === "evidence") {
     checkEvidence(data);
@@ -295,6 +351,7 @@ export function transition(state, kind, data, eventId, previous) {
     fields(data, []);
     requireCase(v.receipts.length === state.frozen.rubric.lenses.length, "missing receipts; preview or explicitly close on hold");
     requireCase(!state.frozen.rubric.paidArithmetic || state.frozen.rubric.criteria.filter((c) => c.numeric).every((c) => v.evidence.some((e) => e.criterion === c.id)), "missing paid numeric evidence; preview or explicitly close on hold");
+    requireCase(!missingReplacementNumbers(state, v).length, "record the replacement numeric evidence before assessing");
     const report = preview(state);
     requireCase(!report.numericRegression?.required.some((key) => !v.evidence.some((e) => e.criterion === key && freshRun(state, e))), "recompute every prior numeric discrepancy before finalizing");
     v.report = report;
@@ -331,17 +388,17 @@ export function summary(state) {
   } else if (v) {
     if (pendingDispatch.length) next = "prepare the remaining lens handoffs";
     else if (pendingReceipt.length) next = "import the remaining receipts";
-    else if (pendingEvidence.length) next = (state.frozen.rubric.paidArithmetic || carried.some((key) => pendingEvidence.includes(key)))
+    else if (pendingEvidence.length) next = (state.frozen.rubric.paidArithmetic || missingReplacementNumbers(state, v).length || carried.some((key) => pendingEvidence.includes(key)))
       ? "record the required independent recomputes or close on hold" : "record independent recomputes or assess with unchecked criteria";
     else next = "assess the round";
   }
-  return { ...(migrationRequired ? { migrationRequired } : {}), ...(v?.rechecks ? { pendingRechecks } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
+  return { ...(state.replacement ? { replacementOf: state.replacement.withdrawalTip } : {}), ...(migrationRequired ? { migrationRequired } : {}), ...(v?.rechecks ? { pendingRechecks } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
     reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: effectiveDecision(state), next };
 }
 
 export function exportLedger(state) {
   requireCase(state.closure, "close the case before exporting a ledger");
-  return { format: "cold-read.case-ledger/1", rounds: state.versions.map((v) => ({
+  return { format: "cold-read.case-ledger/1", ...(state.replacement ? { replacementOf: state.replacement.withdrawalTip } : {}), rounds: state.versions.map((v) => ({
     ...ledger(v.report),
     ...(v.rechecks ? { recheckCount: v.rechecks.length, undecidedRechecks: pending(v).length } : {}),
     ...(v.corrections?.length ? { amendmentCount: v.corrections.length } : {}),

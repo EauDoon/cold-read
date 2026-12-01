@@ -1,6 +1,6 @@
 # Withdraw a release
 
-Use this workflow when new evidence changes an operator's decision to release an approved artifact. It adds one terminal event to the local case journal. The original review, artifact, report and closure stay available for audit. The effective decision becomes `withdrawn`. Review any replacement in a new case.
+Use this workflow when new evidence changes an operator's decision to release an approved artifact. It adds one terminal event to the local case journal. The original review, artifact, report and closure stay available for audit. The effective decision becomes `withdrawn`. For an artifact error, [review the corrected draft](replacement.md) in a new case bound to this withdrawal.
 
 ## Record the decision
 
