@@ -156,7 +156,7 @@ node scripts/case.mjs audit --case "$work/recovered" --expect-tip "$saved_tip"
 node scripts/case.mjs status --case "$work/recovered"
 ```
 
-A matching audit tip authenticates the snapshot only to the extent that you trust the separately retained tip. Someone with control of the directory can replace a journal and recompute its hashes. A backup contains only events committed through its tip. A concurrent writer can advance the live case after that snapshot. On a stale-tip or concurrent-write error, read status and history, reconcile the action, then retry against the new tip. An interrupted operation can leave an uncommitted temporary file that the loader ignores. Preserve a damaged directory for investigation and resume from the verified restored copy.
+A matching audit tip authenticates the snapshot only to the extent that you trust the separately retained tip. Someone with control of the directory can replace a journal and recompute its hashes. A backup contains only events committed through its tip. A concurrent writer can advance the live case after that snapshot. On a stale-tip or concurrent-write error, read status and history, reconcile the action, then retry against the new tip. An interrupted operation can leave an uncommitted temporary file that the loader ignores. Preserve a damaged directory for investigation and resume from the verified restored copy. If every available directory contains a gap or unreadable event, [recover a damaged case](recovery.md) from complementary replicas and the pins retained while it was healthy.
 
 ## Migration and acceptance
 

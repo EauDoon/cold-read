@@ -140,4 +140,10 @@ test("only a current release can be withdrawn, even when it has used all 256 ord
   const file = join(f.root,"max-backup.json");
   f.run(open.case,"backup",{file});
   assert.deepEqual(f.run("restored","restore",{file,"expect-tip":terminal.tip}),terminal);
+  const checkpoint = cli("recovery","checkpoint",{case:dir});
+  const options = {replica:[dir,join(f.cases,"restored")],genesis:checkpoint.genesis,tip:terminal.tip,events:"257"};
+  const {planId} = cli("recovery","scan",options);
+  const assembled = join(f.root,"assembled-257.json");
+  cli("recovery","assemble",{...options,"expect-plan":planId,"expect-backup":checkpoint.backupId,out:assembled});
+  assert.deepEqual(readFileSync(assembled),readFileSync(file));
 });

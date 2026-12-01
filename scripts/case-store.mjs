@@ -14,7 +14,7 @@ const withdrawalReserve = 2048;
 const filename = (seq) => String(seq).padStart(5, "0") + ".json";
 const encoded = (event) => JSON.stringify(event) + "\n";
 
-export function readText(file, limit = 5 * MiB) {
+export function readBytes(file, limit) {
   const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
   try {
     const stat = fstatSync(fd);
@@ -27,9 +27,15 @@ export function readText(file, limit = 5 * MiB) {
       offset += size;
     }
     requireCase(offset === stat.size, "input changed during read");
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, offset));
+    return buffer.subarray(0, offset);
   } finally { closeSync(fd); }
 }
+
+export function readText(file, limit = 5 * MiB) {
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readBytes(file, limit));
+}
+
+export const recoveryLimits = { maxEvents: maxEvents + 1, maxJournal: maxJournal + withdrawalReserve, maxEvent };
 
 function syncDir(dir) {
   const fd = openSync(dir, constants.O_RDONLY);
@@ -76,6 +82,16 @@ function consume(snapshot, event) {
   snapshot.events.push(event);
   snapshot.tip = digest;
   snapshot.bytes += bytes;
+}
+
+export function replayJournal(events) {
+  const snapshot = fresh();
+  for (const event of events) consume(snapshot, event);
+  return snapshot;
+}
+
+export function encodeBackup(snapshot) {
+  return JSON.stringify({ format, tip: snapshot.tip, events: snapshot.events }) + "\n";
 }
 
 export function loadCase(dir) {
@@ -141,15 +157,14 @@ function commitEvent(dir, snapshot, event) {
 
 export function backup(dir, snapshot, file) {
   requireCase(realpathSync(dirname(file)) !== realpathSync(dir), "write backups outside the journal directory");
-  writeNew(file, JSON.stringify({ format, tip: snapshot.tip, events: snapshot.events }) + "\n");
+  writeNew(file, encodeBackup(snapshot));
 }
 
 export function restore(dir, file, expected) {
   const bundle = JSON.parse(readText(file, maxJournal + MiB));
   requireCase(bundle?.format === format && Array.isArray(bundle.events) && bundle.events.length > 0 &&
     bundle.events.length <= maxEvents + 1, "invalid case backup");
-  const snapshot = fresh();
-  for (const event of bundle.events) consume(snapshot, event);
+  const snapshot = replayJournal(bundle.events);
   requireCase(bundle.tip === snapshot.tip && (!expected || expected === snapshot.tip), "backup tip mismatch");
   install(dir, snapshot.events);
   return snapshot;

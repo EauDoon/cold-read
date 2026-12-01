@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 export function cli(script, verb, options, code = 0) {
   const path = fileURLToPath(new URL("../../scripts/" + script + ".mjs", import.meta.url));
-  const args = Object.entries(options).flatMap(([k,v]) => ["--" + k, v]);
+  const args = Object.entries(options).flatMap(([k,v]) => (Array.isArray(v) ? v : [v]).flatMap((item) => ["--" + k, item]));
   const result = spawnSync(process.execPath, [path, verb, ...args], {encoding:"utf8",timeout:20000});
   assert.ifError(result.error);
   assert.equal(result.status, code, verb + "\n" + result.stderr + result.stdout);
