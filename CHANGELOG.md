@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.0, 01-12-2026
+
+An operator can retain a recovery checkpoint and reconstruct a verified case backup when individual journal replicas have complementary gaps or damage. Recovery compares surviving event bytes, checks the original pins and replays the full lifecycle before creating a new standard backup. Older journals and backups keep their existing formats. See [recover a damaged case](review/recovery.md).
+
 ## 2.8.0, 01-12-2026
 
 An operator can start a separate review for a withdrawn artifact with the original rubric, brief and a frozen correction plan. The replacement requires new artifact bytes, fresh reader labels and passing findings on named changes. Both pinned journals and the original supporting evidence reproduce the correction proof. See [review a replacement](review/replacement.md).
