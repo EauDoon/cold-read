@@ -160,12 +160,17 @@ export function backup(dir, snapshot, file) {
   writeNew(file, encodeBackup(snapshot));
 }
 
-export function restore(dir, file, expected) {
-  const bundle = JSON.parse(readText(file, maxJournal + MiB));
+export function decodeBackup(text, expected) {
+  const bundle = JSON.parse(text);
   requireCase(bundle?.format === format && Array.isArray(bundle.events) && bundle.events.length > 0 &&
     bundle.events.length <= maxEvents + 1, "invalid case backup");
   const snapshot = replayJournal(bundle.events);
   requireCase(bundle.tip === snapshot.tip && (!expected || expected === snapshot.tip), "backup tip mismatch");
+  return snapshot;
+}
+
+export function restore(dir, file, expected) {
+  const snapshot = decodeBackup(readText(file, maxJournal + MiB), expected);
   install(dir, snapshot.events);
   return snapshot;
 }

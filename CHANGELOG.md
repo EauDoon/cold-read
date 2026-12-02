@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+An offline recipient can advance a retained case backup using a fingerprinted transfer containing only subsequent journal events.
+
 ## 2.9.0, 01-12-2026
 
 An operator can retain a recovery checkpoint and reconstruct a verified case backup when individual journal replicas have complementary gaps or damage. Recovery compares surviving event bytes, checks the original pins and replays the full lifecycle before creating a new standard backup. Older journals and backups keep their existing formats. See [recover a damaged case](review/recovery.md).

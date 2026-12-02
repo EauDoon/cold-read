@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { requireCase } from "./case-model.mjs";
+import { makeUpdate, advanceBackup } from "./backup-update.mjs";
 import { assemble, checkpoint, scan } from "./recovery-model.mjs";
 
 const help = `Offline recovery from damaged case replicas
+  node scripts/recovery.mjs delta --base OLD_BACKUP --expect-base SHA --target NEW_BACKUP --expect-target SHA --out NEW_DELTA
+  node scripts/recovery.mjs advance --base OLD_BACKUP --expect-base SHA --delta UPDATE --expect-delta SHA --expect-target SHA --out NEW_BACKUP
   node scripts/recovery.mjs checkpoint --case HEALTHY
   node scripts/recovery.mjs scan --replica A --replica B --genesis SHA --tip SHA --events COUNT
   node scripts/recovery.mjs assemble --replica A --replica B --genesis SHA --tip SHA --events COUNT --expect-plan SHA --out NEW_BACKUP [--expect-backup SHA]
@@ -11,6 +14,13 @@ const help = `Offline recovery from damaged case replicas
 
 function run([command,...args]) {
   if (!command || command === "--help") return help;
+  if (command === "delta" || command === "advance") {
+    const fields = ["base","expect-base","expect-target","out",...(command === "delta" ? ["target"] : ["delta","expect-delta"])];
+    const options = Object.fromEntries(fields.map(name => [name,{type:"string"}]));
+    const {values,tokens} = parseArgs({args,options,tokens:true});
+    requireCase(tokens.length === fields.length && fields.every(name => values[name]?.trim()),"provide each update option once");
+    return command === "delta" ? makeUpdate(values) : advanceBackup(values);
+  }
   if (command === "checkpoint") {
     const {values,tokens} = parseArgs({args,options:{case:{type:"string"}},tokens:true});
     requireCase(values.case?.trim() && tokens.length === 1, "provide one healthy case directory");
