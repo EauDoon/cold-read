@@ -131,16 +131,21 @@ export function scan(paths, genesis, tip, count) {
   return {replicas,snapshot,report:{...info,status:"recoverable",planId}};
 }
 
-export function assemble(result, expected, output, expectedBackup) {
-  requireCase(result.snapshot && isDigest(expected) && expected === result.report.planId, "recovery plan differs from retained fingerprint");
+export function recoveryOutput(output, roots = []) {
   const dest = resolve(output);
   const parent = physical(dirname(dest));
   requireCase(!canonicalName.test(basename(dest)) && !basename(dest).startsWith(".pending-"), "choose a backup filename outside journal conventions");
-  requireCase(result.replicas.every(({root}) => parent !== root && !parent.startsWith(root + sep)), "save the backup outside replica directories");
+  requireCase(roots.every((root) => parent !== root && !parent.startsWith(root + sep)), "save the backup outside replica directories");
   for (let dir = parent; ; dir = dirname(dir)) {
     requireCase(!lstatSync(join(dir,fileAt(1)),{throwIfNoEntry:false}), "save the backup outside journals");
     if (dirname(dir) === dir) break;
   }
+  return dest;
+}
+
+export function assemble(result, expected, output, expectedBackup) {
+  requireCase(result.snapshot && isDigest(expected) && expected === result.report.planId, "recovery plan differs from retained fingerprint");
+  const dest = recoveryOutput(output,result.replicas.map(({root}) => root));
   const encoded = encodeBackup(result.snapshot);
   const backupId = hash(encoded);
   if (expectedBackup !== undefined) requireCase(backupId === expectedBackup, "backup differs from retained fingerprint");

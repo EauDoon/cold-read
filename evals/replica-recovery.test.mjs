@@ -78,6 +78,41 @@ assert len(events(src))==7 and events(src)==events(dst)`,original,join(f.cases,"
   assert.equal(existsSync(late),false);
 });
 
+test("advance an earlier backup across a terminal withdrawal using only later events", (t) => {
+  const f = fixture(t);
+  f.run("whole","restore",{file:sourceBackup,"expect-tip":retained.tip});
+  const target = join(f.root,"full.backup");
+  f.run("whole","backup",{file:target});
+  const base = join(f.root,"earlier.backup");
+  const events = retained.events.slice(0,-1);
+  writeFileSync(base,raw({format:retained.format,tip:events.at(-1).digest,events}),{mode:0o600});
+  const baseId = sha(readFileSync(base)), targetId = sha(readFileSync(target));
+  const delta = join(f.root,"transfer.json"), out = join(f.root,"advanced.backup");
+  const fixed = {base,"expect-base":baseId,"expect-target":targetId};
+  const sent = cli("recovery","delta",{...fixed,target,out:delta});
+  const transfer = JSON.parse(readFileSync(delta));
+  assert.deepEqual(transfer.events,[retained.events.at(-1)]);
+  assert.equal(receiptHash(delta),sent.deltaId);
+  const receive = {...fixed,delta,"expect-delta":sent.deltaId,out};
+  cli("recovery","advance",{...receive,"expect-target":baseId},1);
+  cli("recovery","advance",{...receive,base:target,"expect-base":targetId},1);
+  cli("recovery","delta",{...fixed,target:base,"expect-target":baseId,out},1);
+  const shortened = join(f.root,"incomplete.json");
+  writeFileSync(shortened,raw({...transfer,events:[]}));
+  cli("recovery","advance",{...receive,delta:shortened,"expect-delta":receiptHash(shortened)},1);
+  assert.equal(existsSync(out),false);
+  const receipt = cli("recovery","advance",receive);
+  assert.equal(receipt.eventsAdded,1);
+  assert.equal(receipt.backupId,targetId);
+  assert.deepEqual(readFileSync(out),readFileSync(target));
+  cli("recovery","advance",receive,1);
+  f.run("advanced","restore",{file:out,"expect-tip":retained.tip});
+  f.descriptor([{case:"advanced",name:"memo.txt",tip:retained.tip}]);
+  assert.equal(f.check(2).slots[0].status,"source-withdrawn");
+  assert.equal(receiptHash(base),baseId);
+  function receiptHash(file) { return sha(readFileSync(file)); }
+});
+
 test("no majority, alternate encoding, missing link, invalid transition, unsafe source or older pin can produce a backup", (t) => {
   const f = fixture(t);
   f.run("legacy","restore",{file:sourceBackup,"expect-tip":retained.tip});

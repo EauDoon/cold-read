@@ -10,6 +10,25 @@ node scripts/recovery.mjs checkpoint --case "$case_dir"
 
 Save the genesis digest, current tip, event count and backup SHA-256 independently of the journal copies. Record a new checkpoint after important changes, especially a release or withdrawal. For older journals, the first digest in the retained case history supplies the genesis. The retained audit result supplies the tip and event count.
 
+## Transfer only the events added since an earlier backup
+
+An operator who already holds an older case backup can receive the later events without receiving the earlier artifact and review entries again. On the sending machine, make an ordinary backup of the later journal and retain its SHA-256. Use the actual earlier backup held by the recipient. Both backups must belong to one case, with the earlier events intact.
+
+```sh
+node scripts/recovery.mjs delta --base earlier.backup --expect-base "$EARLIER_SHA" \
+  --target later.backup --expect-target "$LATER_SHA" --out update.json
+```
+
+Transfer the update privately. Give the recipient the approved later backup digest and update digest through a trusted channel. Later events may themselves contain private artifact or review content. On the receiving machine, use a fresh backup filename outside case directories.
+
+```sh
+node scripts/recovery.mjs advance --base earlier.backup --expect-base "$EARLIER_SHA" \
+  --delta update.json --expect-delta "$UPDATE_SHA" --expect-target "$LATER_SHA" --out recovered.backup
+node scripts/case.mjs restore --case new-case --file recovered.backup --expect-tip "$LATER_TIP"
+```
+
+The sender checks the complete common prefix and exports only events after it. The recipient replays every case transition and recreates the standard backup bytes before writing. The earlier backup is preserved. Identical tips, divergent histories and missing suffix events fail. A later withdrawal is carried like every other event. This recreates the accepted target snapshot. An offline operator still needs independent information to learn of subsequent decisions.
+
 ## Inspect the surviving events
 
 Select two to six private, stationary copies of the same journal. Use physical directory paths, normal journal filenames and regular files. Work from read-only snapshots when other operators may be editing the originals.
