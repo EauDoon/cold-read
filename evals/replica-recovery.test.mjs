@@ -113,6 +113,48 @@ test("advance an earlier backup across a terminal withdrawal using only later ev
   function receiptHash(file) { return sha(readFileSync(file)); }
 });
 
+test("catch up unordered updates, verify intermediate checkpoints and retain a visible withdrawal", t => {
+  const f = fixture(t);
+  const snapshots = [1,3,6,7].map(count => {
+    const events = retained.events.slice(0,count);
+    const file = f.put("snapshot-"+count,raw({format:retained.format,tip:events.at(-1).digest,events}));
+    return {file,pin:sha(readFileSync(file))};
+  });
+  function transfer(from,to) {
+    const out = join(f.root,"step-"+from+"-"+to);
+    const {deltaId} = cli("recovery","delta",{base:snapshots[from].file,"expect-base":snapshots[from].pin,
+      target:snapshots[to].file,"expect-target":snapshots[to].pin,out});
+    return [out,deltaId];
+  }
+  const [first,second,last] = [transfer(0,1),transfer(1,2),transfer(2,3)];
+  const shortcut = transfer(0,2), out=join(f.root,"received.backup");
+  const program=fileURLToPath(new URL("../scripts/recovery.mjs",import.meta.url));
+  function run(target,updates,ok) {
+    const p=spawnSync(process.execPath,[program,"catch-up","--base",snapshots[0].file,"--expect-base",snapshots[0].pin,
+      "--expect-target",snapshots[target].pin,"--out",out,...updates.flat()],{encoding:"utf8",timeout:20000});
+    assert.ifError(p.error);
+    assert.equal(p.status,ok ? 0 : 1,p.stdout+p.stderr);
+    return ok ? JSON.parse(p.stdout) : p.stderr;
+  }
+  const supplied = [last,first,second];
+  for (const wrong of [[last,first],[first,first],[shortcut,...supplied],[[last[0],first[1]],second,first]]) {
+    run(3,wrong,false);
+    assert.equal(existsSync(out),false);
+  }
+  run(2,supplied,false); // The extra transfer carries the terminal withdrawal.
+  assert.equal(existsSync(out),false);
+  const receipt=run(3,supplied,true);
+  assert.deepEqual(receipt.applied,[first[1],second[1],last[1]]);
+  assert.equal(receipt.eventsAdded,6);
+  assert.deepEqual(readFileSync(out),readFileSync(snapshots[3].file));
+  run(3,supplied,false);
+  assert.deepEqual(readFileSync(out),readFileSync(snapshots[3].file));
+  f.run("caught-up","restore",{file:out,"expect-tip":retained.tip});
+  f.descriptor([{case:"caught-up",name:"memo.txt",tip:retained.tip}]);
+  assert.equal(f.check(2).slots[0].status,"source-withdrawn");
+  for (const snap of snapshots) assert.equal(sha(readFileSync(snap.file)),snap.pin);
+});
+
 test("no majority, alternate encoding, missing link, invalid transition, unsafe source or older pin can produce a backup", (t) => {
   const f = fixture(t);
   f.run("legacy","restore",{file:sourceBackup,"expect-tip":retained.tip});

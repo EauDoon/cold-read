@@ -6,9 +6,9 @@ import { isDigest } from "./reconciliation.mjs";
 const format = "cold-read.backup-update/1";
 const maxFile = recoveryLimits.maxJournal + 1024 * 1024;
 
-function pinnedText(file, expected) {
+function pinnedText(file, expected, limit = maxFile) {
   requireCase(isDigest(expected), "supply an independently retained SHA-256");
-  const bytes = readBytes(file,maxFile);
+  const bytes = readBytes(file,limit);
   requireCase(hash(bytes) === expected, "input differs from retained SHA-256");
   return new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
 }
@@ -30,17 +30,61 @@ export function makeUpdate(v) {
   return {deltaId:hash(bytes),baseId:delta.baseId,targetId:delta.targetId,tip:delta.tip,eventsAdded:events.length};
 }
 
-export function advanceBackup(v) {
-  const delta = JSON.parse(pinnedText(v.delta,v["expect-delta"]));
+function parseUpdate(text) {
+  const delta = JSON.parse(text);
   requireCase(delta && Object.keys(delta).length === 6 && delta.format === format &&
-    delta.baseId === v["expect-base"] && delta.targetId === v["expect-target"] && isDigest(delta.targetId) &&
+    isDigest(delta.baseId) && isDigest(delta.targetId) && delta.baseId !== delta.targetId &&
     isDigest(delta.baseTip) && isDigest(delta.tip) && Array.isArray(delta.events) && delta.events.length > 0 &&
-    delta.events.length < recoveryLimits.maxEvents, "update does not match the accepted base and target");
-  const base = decodeBackup(pinnedText(v.base,v["expect-base"]),delta.baseTip);
+    delta.events.length < recoveryLimits.maxEvents, "invalid backup update");
+  return delta;
+}
+
+function applyUpdate(base, delta) {
+  requireCase(base.tip === delta.baseTip, "update does not extend the current case tip");
   requireCase(base.events.length + delta.events.length <= recoveryLimits.maxEvents, "combined case exceeds event limit");
   const restored = replayJournal([...base.events,...delta.events]);
-  const bytes = encodeBackup(restored);
-  requireCase(restored.tip === delta.tip && hash(bytes) === delta.targetId, "replayed backup differs from accepted target");
-  writeNew(recoveryOutput(v.out),bytes);
+  requireCase(restored.tip === delta.tip && hash(encodeBackup(restored)) === delta.targetId,
+    "replayed backup differs from accepted target");
+  return restored;
+}
+
+export function advanceBackup(v) {
+  const delta = parseUpdate(pinnedText(v.delta,v["expect-delta"]));
+  requireCase(delta.baseId === v["expect-base"] && delta.targetId === v["expect-target"],
+    "update does not match the accepted base and target");
+  const base = decodeBackup(pinnedText(v.base,v["expect-base"]),delta.baseTip);
+  const restored = applyUpdate(base,delta);
+  writeNew(recoveryOutput(v.out),encodeBackup(restored));
   return {backupId:delta.targetId,tip:restored.tip,events:restored.events.length,eventsAdded:delta.events.length};
+}
+
+export function catchUp(v, pairs) {
+  requireCase(pairs.length >= 2 && pairs.length <= 32 && pairs.length % 2 === 0 && isDigest(v["expect-target"]),
+    "provide one to sixteen update files with their retained SHA-256 values and a target");
+  const updates = new Map();
+  let remaining = maxFile;
+  for (let i = 0; i < pairs.length; i += 2) {
+    const text = pinnedText(pairs[i], pairs[i+1], remaining);
+    remaining -= Buffer.byteLength(text);
+    const delta = parseUpdate(text);
+    requireCase(!updates.has(delta.baseId), "duplicate update or competing continuations");
+    updates.set(delta.baseId,{delta,pin:pairs[i+1]});
+  }
+  let current = v["expect-base"];
+  let snapshot = decodeBackup(pinnedText(v.base,current));
+  const initial = snapshot.events.length;
+  const applied = [];
+  while (updates.size) {
+    requireCase(current !== v["expect-target"], "additional updates exist beyond the selected target or outside its route");
+    const entry = updates.get(current);
+    requireCase(entry, "missing update or unrelated history");
+    updates.delete(current);
+    snapshot = applyUpdate(snapshot,entry.delta);
+    current = entry.delta.targetId;
+    applied.push(entry.pin);
+  }
+  requireCase(current === v["expect-target"], "complete route does not reach the accepted target");
+  writeNew(recoveryOutput(v.out),encodeBackup(snapshot));
+  return {backupId:current,tip:snapshot.tip,events:snapshot.events.length,
+    eventsAdded:snapshot.events.length - initial,applied};
 }

@@ -29,6 +29,18 @@ node scripts/case.mjs restore --case new-case --file recovered.backup --expect-t
 
 The sender checks the complete common prefix and exports only events after it. The recipient replays every case transition and recreates the standard backup bytes before writing. The earlier backup is preserved. Identical tips, divergent histories and missing suffix events fail. A later withdrawal is carried like every other event. This recreates the accepted target snapshot. An offline operator still needs independent information to learn of subsequent decisions.
 
+## Catch up across multiple transfers
+
+When several update files arrive between backups, supply their paths and separately retained update digests in any order. Choose the exact intended final backup digest.
+
+```sh
+node scripts/recovery.mjs catch-up --base earlier.backup --expect-base "$EARLIER_SHA" \
+  --expect-target "$FINAL_SHA" --out recovered.backup \
+  second-update.json "$SECOND_SHA" first-update.json "$FIRST_SHA"
+```
+
+The operator receives the digest of each applied update in journal order. Every update must belong to one continuous route from the retained base to the final target. Each intermediate backup digest and case transition is verified in memory. Missing links, competing continuations, duplicate transfers, and supplied events beyond the target prevent output. On refusal, retain the original inputs and obtain the correct updates and pins. The resulting backup works with the ordinary restore command. The limit is 16 update files and the standard journal byte allowance plus framing overhead across all updates. The recipient cannot discover decisions absent from its inputs.
+
 ## Inspect the surviving events
 
 Select two to six private, stationary copies of the same journal. Use physical directory paths, normal journal filenames and regular files. Work from read-only snapshots when other operators may be editing the originals.

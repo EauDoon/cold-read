@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Catch up an older case backup across a complete set of pinned updates in any arrival order, validating each intermediate checkpoint before writing the final backup.
+
 An offline recipient can advance a retained case backup using a fingerprinted transfer containing only subsequent journal events.
 
 ## 2.9.0, 01-12-2026
