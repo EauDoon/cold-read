@@ -67,18 +67,36 @@ export function followupStatement(original, prior, successor, current) {
     disposition: successor.decision.disposition, status: current.status === "matched" ? "addressed" : "open", uses };
 }
 
-export function signedResponse(statement, pem, expectedKeyId, encodedSignature) {
+export const followupSuites = Object.freeze({
+  ed25519: { bytes: 64, response: "cold-read.followup-response/1" },
+  "ml-dsa-65": { bytes: 3309, response: "cold-read.followup-response/2" }
+});
+
+export function signingStatement(statement, suite) {
+  return suite === "ed25519" ? statement : {
+    ...statement, format: "cold-read.followup-statement/2", algorithm: suite
+  };
+}
+
+export function signedResponse(statement, pem, expectedKeyId, encodedSignature, suite = "ed25519") {
+  requireCase(Object.hasOwn(followupSuites, suite), "unsupported signature suite");
+  const spec = followupSuites[suite];
+  requireCase(suite === "ed25519" ? statement.format === "cold-read.followup-statement/1" :
+    statement.format === "cold-read.followup-statement/2" && statement.algorithm === suite, "statement differs from signing policy");
   requireCase(isDigest(expectedKeyId), "invalid pinned public-key fingerprint");
-  requireCase(/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----\s*$/.test(pem), "supply an Ed25519 SPKI public key in PEM format");
-  const key = createPublicKey(pem);
-  requireCase(key.asymmetricKeyType === "ed25519", "expected an Ed25519 public key");
+  requireCase(/^-----BEGIN PUBLIC KEY-----\r?\n[A-Za-z0-9+/=\r\n]+-----END PUBLIC KEY-----\s*$/.test(pem), "supply an SPKI public key in PEM format");
+  let key;
+  try { key = createPublicKey(pem); } catch { throw new Error("invalid or unsupported public key for this runtime"); }
+  requireCase(key.asymmetricKeyType === suite, "public key differs from signing policy");
   const keyId = createHash("sha256").update(key.export({ format: "der", type: "spki" })).digest("hex");
   requireCase(keyId === expectedKeyId, "public key differs from independently retained fingerprint");
-  requireCase(typeof encodedSignature === "string", "missing detached signature");
+  requireCase(typeof encodedSignature === "string" && encodedSignature.length <= (suite === "ed25519" ? 256 : 4 * Math.ceil(spec.bytes / 3) + 4),
+    "invalid detached signature length");
   const signature = encodedSignature.trim();
-  requireCase(/^[A-Za-z0-9+/]{86}==$/.test(signature), "expected one base64 Ed25519 signature");
   const raw = Buffer.from(signature, "base64");
-  requireCase(raw.toString("base64") === signature && verify(null, signingBytes(statement), key, raw), "signature does not verify for the current statement");
-  const body = { format: "cold-read.followup-response/1", statement, statementId: statementId(statement), keyId, signature };
+  requireCase(raw.length === spec.bytes && raw.toString("base64") === signature, "invalid detached signature encoding");
+  requireCase(verify(null, signingBytes(statement), key, raw), "signature does not verify for the current statement");
+  const body = { format: spec.response, statement, statementId: statementId(statement), keyId, signature };
+  if (suite !== "ed25519") body.algorithm = suite;
   return { ...body, responseId: fingerprint(body) };
 }

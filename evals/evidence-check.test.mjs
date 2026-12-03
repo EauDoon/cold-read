@@ -268,6 +268,43 @@ function followupFixture(t) {
     adjudicate, inventory, parentInventory, originalArgs, exception, inputs, plan, signer };
 }
 
+const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+const supportsMLDSA = nodeMajor > 24 || (nodeMajor === 24 && nodeMinor >= 6);
+
+test("a pinned ML-DSA-65 response reproduces on the real CLI and refuses a different policy", {skip:!supportsMLDSA}, t => {
+  const c = followupFixture(t);
+  const suite = ["--signature-suite", "ml-dsa-65"];
+  const inputs = c.inputs();
+  const plan = c.plan([...inputs, ...suite], "pq-plan");
+  const obj = c.read("pq-plan");
+  assert.equal(obj.format, "cold-read.followup-statement/2");
+  assert.equal(obj.algorithm, "ml-dsa-65");
+  const bytes = readFileSync(c.path("pq-plan"));
+  assert.equal(digest(bytes), plan.statementId);
+  const { publicKey, privateKey } = generateKeyPairSync("ml-dsa-65");
+  const der = publicKey.export({format:"der",type:"spki"});
+  const pem = c.put("pq-pub",publicKey.export({format:"pem",type:"spki"}));
+  const trust = ["--public-key",pem,"--key-id",digest(der)];
+  const sig = sign(null, bytes, privateKey);
+  assert.equal(sig.length,3309);
+  const file = c.put("pq-sig",sig.toString("base64"));
+  const signed = c.run("followup-record",[...inputs,...suite,...trust,"--signature",file,"--out",c.path("pq-response")]);
+  const archived = c.read("pq-response");
+  assert.equal(archived.format,"cold-read.followup-response/2");
+  const pins = [...inputs,...trust,"--response",c.path("pq-response"),"--response-id",signed.responseId];
+  assert.equal(c.run("followup-verify",[...pins,...suite]).signatureVerified,true);
+  c.run("followup-verify",pins,1);
+  c.run("followup-verify",[...pins,...suite,...suite],1);
+  c.plan(inputs,"v1-plan");
+  const signedV1 = c.put("wrong-document",sign(null,readFileSync(c.path("v1-plan")),privateKey).toString("base64"));
+  for (const invalid of [signedV1, c.put("long", "A".repeat(4417)), c.put("short","AAAA")]) {
+    c.run("followup-record",[...inputs,...suite,...trust,"--signature",invalid,"--out",c.path("absent")],1);
+    assert.equal(existsSync(c.path("absent")),false);
+  }
+  assert.deepEqual(c.read("pq-response"),archived);
+  c.audit();
+});
+
 test("a signed followup binds the original exception, revised decision, holdings and independently pinned public key", (t) => {
   const c = followupFixture(t);
   const args = c.inputs();

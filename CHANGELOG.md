@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Follow-up plans and records support an explicitly selected, versioned ML-DSA-65 signature suite. Historical Ed25519 records retain their v1 verification path.
+
 Catch up an older case backup across a complete set of pinned updates in any arrival order, validating each intermediate checkpoint before writing the final backup.
 
 An offline recipient can advance a retained case backup using a fingerprinted transfer containing only subsequent journal events.

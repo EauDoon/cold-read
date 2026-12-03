@@ -144,6 +144,14 @@ A receiving operator may have a challenged receipt, a replacement worksheet and 
 
    Exit 0 means the response records an addressed challenge. Exit 2 means the command produced or verified an open response that still needs work. Exit 1 means verification or an input failed. Preserve open responses, restore the evidence, then produce a new plan at a new path. The original receipt, standalone signed response and restored copies of both pinned journals can be retained without exposing source documents or local filenames in the response. To reproduce a response later you also need both pinned adjudications, the historical challenge receipt, the pinned public key and the successor holdings represented in its statement.
 
+### Post-quantum follow-up responses
+
+For new ML-DSA-65 evidence, add `--signature-suite ml-dsa-65` to each of `followup-plan`, `followup-record` and `followup-verify`. Pin that choice alongside the separately obtained SHA-256 fingerprint of the signer's SPKI DER public key and the response ID. Use a runtime/provider with FIPS 204 ML-DSA-65 support (native Node 24.6+). The suite uses pure ML-DSA with the empty context. Have the operator sign the exact emitted v2 plan bytes as the message. A raw signature is 3,309 bytes. Encode it as a single base64 line. The PEM input is an SPKI public key.
+
+For an OpenSSL 3.5 fixture or operator-controlled signer, the interoperable signing operation is `openssl pkeyutl -sign -rawin -inkey OPERATOR_KEY -in PLAN -out RAW_SIGNATURE`; base64 encoding and independent key pinning work as above. Keep signing under the operator's control. A v2 plan explicitly binds the suite and the statement version. Both the v2 response and its independently retained ID also bind that suite. An unavailable provider, wrong key type or signature over a v1 plan fails verification.
+
+The historical v1 contract remains available with no suite flag or with `--signature-suite ed25519`. Existing plans, Ed25519 responses, signatures and pins retain their byte representation. Each CLI invocation accepts only its selected suite. To renew reliance on an old response, independently verify it under v1, retain it, and have the authorized operator review and sign a newly generated v2 plan using current holdings. A historic v1 response does not acquire a post-quantum signature automatically.
+
 The signature establishes control of the corresponding signing key for those exact bytes. The verifier determines who controlled that key and whether they had authority to decide. A valid signature supplies no independent timestamp, key revocation check, authorization decision or guarantee that the underlying worksheet is correct.
 
 A [withdrawn release](withdrawal.md) appears as an adverse decision in a comparison made with its current case tip. Two withdrawn decisions still require review. Historical packets can be reproduced from their original pinned case snapshots.

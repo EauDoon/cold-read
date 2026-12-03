@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { equal, requireCase } from "./case-model.mjs";
 import { loadCase, readText, writeNew } from "./case-store.mjs";
 import { checkEvidence, evidenceRequest } from "./adjudication-evidence.mjs";
-import { followupStatement, historicalChallenge, signedResponse, statementId } from "./challenge-followup.mjs";
+import { followupStatement, followupSuites, historicalChallenge, signedResponse, signingStatement, statementId } from "./challenge-followup.mjs";
 import { fingerprint, isDigest, prepare, resolve } from "./reconciliation.mjs";
 
 const sourceFlags = ["left", "left-tip", "right", "right-tip"];
@@ -37,6 +37,7 @@ const help = `Offline case reconciliation, Node 18+, POSIX
     --successor NEXT_RESOLUTION --successor-id SHA --inventory NEXT_INVENTORY --dir NEXT_HOLDINGS --out NEW.
   followup-record: same flags, plus --public-key PEM --key-id SHA --signature BASE64_FILE.
   followup-verify: same source and evidence flags, plus --public-key PEM --key-id SHA --response FILE --response-id SHA.
+All followup commands accept --signature-suite ed25519|ml-dsa-65. Default ed25519 reads historical v1.
 Keep the two tips and exported ID independently. Comparison artifacts contain fingerprints and structured outcomes.`;
 
 function readJSON(path) { return JSON.parse(readText(path)); }
@@ -74,23 +75,25 @@ function verifiedResolution(packet, file, expected) {
 }
 
 function followup(command, values, record) {
+  const suite = values["signature-suite"]?.[0] ?? "ed25519";
+  const spec = followupSuites[suite];
   const prior = historicalChallenge(record, readJSON(values.challenge), values["challenge-id"]);
   const successor = verifiedResolution(record.packet, readJSON(values.successor), values["successor-id"]);
   let retained;
   if (command === "followup-verify") {
     retained = readJSON(values.response);
-    requireCase(retained?.format === "cold-read.followup-response/1" && isDigest(values["response-id"]) &&
+    requireCase(retained?.format === spec.response && isDigest(values["response-id"]) &&
       retained.responseId === values["response-id"], "response differs from retained ID");
   }
   const current = checkEvidence(successor, readJSON(values.inventory), values.dir);
-  const statement = followupStatement(record, prior, successor, current);
+  const statement = signingStatement(followupStatement(record, prior, successor, current), suite);
   const result = { statementId: statementId(statement), status: statement.status, disposition: statement.disposition };
   if (command === "followup-plan") {
     writeOutput(values.out, statement);
     return result;
   }
-  const signature = retained ? retained.signature : readText(values.signature, 256);
-  const response = signedResponse(statement, readText(values["public-key"], 4096), values["key-id"], signature);
+  const signature = retained ? retained.signature : readText(values.signature, suite === "ed25519" ? 256 : 4 * Math.ceil(spec.bytes / 3) + 4);
+  const response = signedResponse(statement, readText(values["public-key"], 4096), values["key-id"], signature, suite);
   if (command === "followup-record") writeOutput(values.out, response);
   else requireCase(equal(response, retained), "response does not reproduce from the supplied inputs");
   return { ...result, responseId: response.responseId, keyId: response.keyId, signatureVerified: true };
@@ -99,7 +102,11 @@ function followup(command, values, record) {
 function run([command, ...args]) {
   if (!command || command === "--help") return help;
   requireCase(Object.hasOwn(commands, command), "unknown command; see --help");
-  const { values } = parseArgs({ args, options: Object.fromEntries(commands[command].map((k) => [k, { type: "string" }])) });
+  const options = Object.fromEntries(commands[command].map((k) => [k, { type: "string" }]));
+  if (command.startsWith("followup-")) options["signature-suite"] = { type: "string", multiple: true };
+  const { values } = parseArgs({ args, options });
+  const selection = values["signature-suite"];
+  requireCase(!selection || (selection.length === 1 && Object.hasOwn(followupSuites, selection[0])), "select one supported signature suite");
   for (const key of commands[command]) requireCase(values[key]?.trim(), "missing --" + key);
   const expected = values["expect-id"];
   if (expected !== undefined) requireCase(isDigest(expected), "invalid expected ID");
