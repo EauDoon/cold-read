@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The stateless review CLI can pin a frozen rubric together with the exact draft before handoff. Packet, template and assessment commands can require the retained pin before producing output. See [pin the draft before handoff](review/README.md#pin-the-draft-before-handoff).
+
 Catch up an older case backup across a complete set of pinned updates in any arrival order, validating each intermediate checkpoint before writing the final backup.
 
 An offline recipient can advance a retained case backup using a fingerprinted transfer containing only subsequent journal events.
