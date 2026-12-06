@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
+import { parseInputJson } from "./review.mjs";
 import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
 import { current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
 
@@ -41,7 +42,7 @@ function run([command, ...args]) {
   const dir = required("case");
   const expected = values["expect-tip"];
   if (expected !== undefined) requireCase(/^[a-f0-9]{64}$/.test(expected), "invalid expected tip");
-  const jsonFile = (k) => JSON.parse(readText(required(k)));
+  const jsonFile = (k) => parseInputJson(readText(required(k)));
   if (command === "init") {
     const data = { rubric: jsonFile("rubric") };
     if (values.request !== undefined) data.request = readText(required("request"));
@@ -71,7 +72,7 @@ function run([command, ...args]) {
     case "apply-withdrawal": {
       const pin = required("expect-withdrawal");
       requireCase(/^[a-f0-9]{64}$/.test(pin), "invalid withdrawal fingerprint");
-      applyWithdrawal(dir, snapshot, JSON.parse(readText(required("file"), 4096)), pin);
+      applyWithdrawal(dir, snapshot, parseInputJson(readText(required("file"), 4096)), pin);
       break;
     }
     case "status": return { tip: snapshot.tip, ...summary(state) };
