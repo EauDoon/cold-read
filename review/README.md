@@ -19,6 +19,25 @@ node scripts/review.mjs template --frozen frozen.json --artifact draft.md --roun
 
 Reader packets and coordinator receipt templates are intentionally separate. Ask the reviewer for PASS, FAIL, or UNCHECKED per criterion (or one overall brief finding for the brief lens), then fill the template. When generating a brief receipt template, pass the same `--request request.txt` as for the brief packet. Set a fresh opaque `reader` ID, keep the IDs and exact artifact bytes unchanged, supply the verbatim artifact `quote` for each FAIL, and record a `note` for every FAIL, UNCHECKED, and numeric finding. Put the completed receipt objects into one array in `receipts.json`; absent readers cannot produce a CLEAN verdict.
 
+## Pin the draft before handoff
+
+When the draft is ready, record its identity together with the frozen rubric. Keep the returned `inputsId` in your review log before handing the work to another operator.
+
+```bash
+node scripts/review.mjs pin-inputs --frozen frozen.json --artifact draft.md
+```
+
+At handoff, copy the saved 64-character `inputsId` into `INPUTS_ID`. Use the same pin for each lens and for the closing assessment of this draft.
+
+```bash
+node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence --expect-inputs "$INPUTS_ID"
+node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence --expect-inputs "$INPUTS_ID"
+```
+
+`assess` accepts the same option. A mismatched or invalid pin exits 1 before any packet, template or report is printed. Matching inputs produce the usual output, including the usual assessment verdict and exit code. After an intentional revision, inspect the new draft and retain a new pin.
+
+In `cold-read.inputs/v1`, `artifactId` is SHA-256 of the draft's UTF-8 bytes, including a leading byte-order mark, line endings and final newline. `rubricId` is the validated frozen rubric fingerprint, so formatting the frozen JSON preserves it. `inputsId` is SHA-256 of the UTF-8 encoding of the compact JSON array `["cold-read.inputs/v1",rubricId,artifactId]`, using the two lowercase hexadecimal digests as strings. The pin covers those two inputs. Round, lens, reader identity and original request retain their existing checks. Keep fingerprints private when the source text is easy to guess.
+
 ## Close and record
 
 For numeric criteria, the operator runs the independent recompute outside this tool. Then record one entry per checked criterion in `numeric.json`: `criterion`, the current `artifactId` from the receipt template, a non-identifying `executionId`, and a `note` naming the evidence. The tool never executes reader-provided scripts, authenticates readers, or adjudicates whether a quote supports a claim.

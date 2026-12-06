@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync, truncateSync } from "node:fs";
 import { join } from "node:path";
@@ -135,5 +136,65 @@ test("installed-style CLI pipeline refuses malformed input and disambiguates exi
     assert.equal(malformed.status, 1);
     assert.equal(malformed.stdout, "");
     assert.match(malformed.stderr, /invalid JSON/);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test("the coordinator can pin the exact inputs before preparing or assessing a handoff", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "cold-read-pin-"));
+  const cliPath = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const invoke = (...args) => spawnSync(process.execPath, [cliPath, ...args], { cwd: tmp, encoding: "utf8" });
+  const save = (name, value) => writeFileSync(join(tmp, name), value);
+  const inputs = ["--frozen", "frozen.json", "--artifact", "draft.md"];
+  const digestOf = bytes => createHash("sha256").update(bytes).digest("hex");
+  const exactDraft = "\uFEFFDelivery on Friday.\r\n";
+  const commands = [
+    ["packet", "--round", "1", "--lens", "evidence"],
+    ["packet", "--round", "1", "--lens", "brief", "--request", "request.txt"],
+    ["template", "--round", "1", "--lens", "evidence"],
+    ["assess", "--round", "1", "--receipts", "receipts.json", "--request", "request.txt", "--ledger"],
+  ];
+  try {
+    save("draft.md", exactDraft);
+    save("frozen.json", "\uFEFF" + JSON.stringify(frozen, null, 2));
+    save("request.txt", request);
+    save("receipts.json", "[]");
+    const pin = invoke("pin-inputs", ...inputs);
+    assert.equal(pin.status, 0, pin.stderr);
+    const format = "cold-read.inputs/v1";
+    const artifactId = digestOf(Buffer.from(exactDraft));
+    const inputsId = digestOf(Buffer.from(JSON.stringify([format, frozen.rubricId, artifactId])));
+    assert.deepEqual(JSON.parse(pin.stdout), { format, rubricId: frozen.rubricId, artifactId, inputsId });
+    save("frozen.json", JSON.stringify(frozen));
+    assert.equal(invoke("pin-inputs", ...inputs).stdout, pin.stdout);
+    for (const [cmd, ...rest] of commands) {
+      const ordinary = invoke(cmd, ...inputs, ...rest);
+      const checked = invoke(cmd, ...inputs, ...rest, "--expect-inputs", inputsId);
+      assert.equal(ordinary.status, cmd === "assess" ? 2 : 0);
+      assert.equal(checked.status, ordinary.status, checked.stderr);
+      assert.equal(checked.stdout, ordinary.stdout);
+    }
+    const refuses = (args) => {
+      const result = invoke(...args);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /input pin|expect-inputs/i);
+    };
+    for (const edited of [exactDraft.slice(1), exactDraft.replace("\r\n", "\n"), exactDraft.replace("Friday", "Monday")]) {
+      save("draft.md", edited);
+      for (const [cmd, ...rest] of commands) refuses([cmd, ...inputs, ...rest, "--expect-inputs", inputsId]);
+    }
+    save("draft.md", exactDraft);
+    for (const invalid of ["", "abc", "Z".repeat(64)]) {
+      refuses(["packet", ...inputs, "--round", "1", "--lens", "evidence", "--expect-inputs", invalid]);
+    }
+    refuses(["packet", ...inputs, "--round", "1", "--lens", "evidence", "--expect-inputs", inputsId, "--expect-inputs", inputsId]);
+    const other = structuredClone(full);
+    other.criteria[0].rule = "Use the revised price check.";
+    save("frozen.json", JSON.stringify(freeze(other)));
+    for (const [cmd, ...rest] of commands) refuses([cmd, ...inputs, ...rest, "--expect-inputs", inputsId]);
+    save("frozen.json", JSON.stringify({ ...freeze(other), rubricId: frozen.rubricId }));
+    const inconsistent = invoke("pin-inputs", ...inputs);
+    assert.equal(inconsistent.status, 1);
+    assert.equal(inconsistent.stdout, "");
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });

@@ -50,6 +50,14 @@ function checkedFreeze(frozen) {
   return current;
 }
 
+function inputPin(frozen, artifact) {
+  const { rubricId } = checkedFreeze(frozen);
+  must(isText(artifact), "artifact must be nonblank UTF-8 text");
+  const format = "cold-read.inputs/v1";
+  const artifactId = hash(artifact);
+  return { format, rubricId, artifactId, inputsId: hash(json([format, rubricId, artifactId])) };
+}
+
 export function packet(frozen, artifact, round, lens, request) {
   const { rubric } = checkedFreeze(frozen);
   must(isText(artifact), "artifact must be nonblank UTF-8 text");
@@ -204,22 +212,26 @@ export function parseInputJson(text) { return JSON.parse(text.replace(/^\uFEFF/,
 function readJson(path) { return parseInputJson(readText(path)); }
 const usage = `Usage:
   node scripts/review.mjs freeze --rubric rubric.json
+  node scripts/review.mjs pin-inputs --frozen frozen.json --artifact draft.md
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
-Options: --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
+Options: packet/template/assess accept --expect-inputs INPUTS_ID from pin-inputs.
+  --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
 
 export function cli(argv) {
   const [command, ...args] = argv;
   if (!command || command === "--help" || command === "-h") return { help: usage, exit: 0 };
   const commandOptions = {
     freeze: ["rubric"],
-    packet: ["frozen", "artifact", "round", "lens", "request"],
-    template: ["frozen", "artifact", "round", "lens", "request"],
-    assess: ["frozen", "artifact", "round", "receipts", "numeric-evidence", "prior", "request", "ledger", "require-clean"],
+    "pin-inputs": ["frozen", "artifact"],
+    packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs"],
+    template: ["frozen", "artifact", "round", "lens", "request", "expect-inputs"],
+    assess: ["frozen", "artifact", "round", "receipts", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs"],
   };
   must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
   const options = Object.fromEntries(commandOptions[command].map((key) => [key, { type: ["ledger", "require-clean"].includes(key) ? "boolean" : "string" }]));
+  if (Object.hasOwn(options, "expect-inputs")) options["expect-inputs"].multiple = true;
   const { values } = parseArgs({ args, options });
   const required = (key) => {
     must(isText(values[key]), "missing --" + key);
@@ -228,6 +240,12 @@ export function cli(argv) {
   if (command === "freeze") return { output: freeze(readJson(required("rubric"))), exit: 0 };
   const frozen = readJson(required("frozen"));
   const artifact = readText(required("artifact"));
+  if (command === "pin-inputs") return { output: inputPin(frozen, artifact), exit: 0 };
+  const expected = values["expect-inputs"];
+  if (expected !== undefined) {
+    must(expected.length === 1 && digest.test(expected[0]), "--expect-inputs needs one lowercase SHA-256 digest");
+    must(inputPin(frozen, artifact).inputsId === expected[0], "input pin differs from the retained rubric and draft");
+  }
   const roundString = required("round");
   must(roundString === "1" || roundString === "2", "--round must be 1 or 2");
   const round = Number(roundString);
