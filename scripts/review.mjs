@@ -199,7 +199,9 @@ function readText(path) {
     closeSync(fd);
   }
 }
-function readJson(path) { return JSON.parse(readText(path)); }
+// Editors may mark a JSON document as UTF-8. Draft and request hashes still include their exact text.
+export function parseInputJson(text) { return JSON.parse(text.replace(/^\uFEFF/, "")); }
+function readJson(path) { return parseInputJson(readText(path)); }
 const usage = `Usage:
   node scripts/review.mjs freeze --rubric rubric.json
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence

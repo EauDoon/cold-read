@@ -24,7 +24,7 @@ function workspace(t, rubric = lite) {
     assert.equal(result.status, code, command + " " + result.stderr + " " + result.stdout);
     return code === 1 ? result.stderr : JSON.parse(result.stdout);
   }
-  run("init", ["--rubric", file("rubric", rubric), ...(rubric.lenses.includes("brief") ? ["--request", file("brief", "private original request")] : [])]);
+  run("init", ["--rubric", file("rubric", "\uFEFF" + JSON.stringify(rubric)), ...(rubric.lenses.includes("brief") ? ["--request", file("brief", "private original request")] : [])]);
   run("version", ["--artifact", file("draft", "Evidence total 3 on Monday")]);
   function receipt(lens, reader, fail) {
     const r = run("template", ["--lens", lens]);

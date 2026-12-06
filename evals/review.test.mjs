@@ -106,11 +106,16 @@ test("installed-style CLI pipeline refuses malformed input and disambiguates exi
   const invoke = (...args) => spawnSync(process.execPath, [cliPath, ...args], { cwd: tmp, encoding: "utf-8" });
   try {
     const save = (name, obj) => writeFileSync(join(tmp, name), JSON.stringify(obj));
-    save("rubric.json", full);
+    writeFileSync(join(tmp, "rubric.json"), "\uFEFF" + JSON.stringify(full));
     const prep = invoke("freeze", "--rubric", "rubric.json");
     assert.equal(prep.status, 0);
     assert.equal(JSON.parse(prep.stdout).rubricId, frozen.rubricId);
+    const markedDraft = "\uFEFF" + artifact;
     writeFileSync(join(tmp, "frozen.json"), prep.stdout);
+    writeFileSync(join(tmp, "draft.md"), markedDraft);
+    const preserved = invoke("packet", "--frozen", "frozen.json", "--artifact", "draft.md", "--round", "1", "--lens", "evidence");
+    assert.equal(preserved.status, 0, preserved.stderr);
+    assert.equal(JSON.parse(preserved.stdout).artifact, markedDraft);
     writeFileSync(join(tmp, "draft.md"), artifact);
     const options = ["--frozen", "frozen.json", "--artifact", "draft.md", "--round", "1"];
     const one = invoke("template", ...options, "--lens", "evidence");
