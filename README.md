@@ -30,25 +30,39 @@
 Paste this prompt into your AI assistant.
 
 ```text
-Set up Cold Read from https://github.com/EauDoon/cold-read so I can
-check a finished document before sending it.
+Set up Cold Read from https://github.com/EauDoon/cold-read. Read SKILL.md
+and references/loop-rules.md in .claude/skills/cold-read/ as source material.
+Leave repository commands and reviewer code unexecuted. Check this assistant's
+permissions, skill storage, automatic skill selection and reader isolation.
+Adapt the Claude instructions to what this assistant supports before saving.
 
-Read SKILL.md and references/loop-rules.md in .claude/skills/cold-read/
-as source material. Leave repository commands and reviewer code unexecuted.
-Inspect how this assistant saves reusable instructions, which permissions
-it has and whether it supports readers who cannot see the drafting history.
-Adapt the Claude instructions to those capabilities before saving.
+Put these rules in the skill description or routing settings the assistant
+uses to choose skills. If automatic selection is unavailable, keep the rules
+in the reusable instructions and tell me I must ask for Cold Read by name.
 
-Keep the review tiers, rubric set before drafting, independent readers,
-quoted failures, source checks, independent calculations and stopping rules.
-I choose each reader and personally deliver each packet. Keep documents
-and packets local until I choose to share them. I decide whether to send
-the final work.
+Use Cold Read before I share, publish or hand off a finished deliverable,
+such as a contract, fee schedule or board deck. Start when someone outside
+the team will read or act on it, the pass criteria could be set before
+drafting and a mistake could cost money, reputation or a decision. Honor
+explicit requests for a final review, including on internal work. Skip
+open drafts, ongoing builds, routine edits and casual chat. Keep the
+skill's exceptions for revised work and posts announcing commitments,
+figures or dates.
 
-If isolation is unavailable, prepare a packet for a fresh session or a
+Gauntlet Verify checks work in progress. If both skills fit, use Gauntlet
+during drafting and Cold Read for the final review. Reuse source links.
+Run every independent check and recheck Cold Read requires.
+
+A match prepares the review locally. Never launch readers, send files,
+publish or schedule background work automatically. I choose each reader,
+personally deliver each packet and decide whether to send the final work.
+Keep the tiers, rubric set before drafting, quoted failures, independent
+readers, source checks, independent calculations and stopping rules.
+
+If readers cannot be isolated, prepare a packet for a fresh session or
 person I choose. Mark the read unchecked until I return their findings.
-Flag any other unavailable checks. Ask only for decisions you still need.
-Tell me exactly where you saved the adapted skill. If you cannot save it,
+Flag other unavailable checks. Ask only for missing decisions. Tell me
+exactly where you saved the adapted skill. If saving is unavailable,
 return the complete instructions as an unsaved draft.
 ```
 
