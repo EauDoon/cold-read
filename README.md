@@ -1,28 +1,3 @@
-# Set up Cold Read
-
-```text
-Set up Cold Read from https://github.com/EauDoon/cold-read so I can
-check a finished document before sending it.
-
-Read SKILL.md and references/loop-rules.md in .claude/skills/cold-read/
-as source material. Leave repository commands and reviewer code unexecuted.
-Inspect how this assistant saves reusable instructions, which permissions
-it has and whether it supports readers who cannot see the drafting history.
-Adapt the Claude instructions to those capabilities before saving.
-
-Keep the review tiers, rubric set before drafting, independent readers,
-quoted failures, source checks, independent calculations and stopping rules.
-I choose each reader and personally deliver each packet. Keep documents
-and packets local until I choose to share them. I decide whether to send
-the final work.
-
-If isolation is unavailable, prepare a packet for a fresh session or a
-person I choose. Mark the read unchecked until I return their findings.
-Flag any other unavailable checks. Ask only for decisions you still need.
-Tell me exactly where you saved the adapted skill. If you cannot save it,
-return the complete instructions as an unsaved draft.
-```
-
 <div align="center">
 
 <img src="assets/banner.svg" alt="cold-read, an LLM skill: a blind pass on finished work before it leaves your hands. A document in a cold glass chamber is read by orbiting lenses, and one beam turns red on the flawed line." width="100%">
@@ -52,7 +27,32 @@ return the complete instructions as an unsaved draft.
 
 ## Quick start
 
-Paste the setup prompt above into your AI assistant. For your first review, try **“Check this fee schedule before I send it to the client.”** Give it the original request, the finished file and the pass criteria you agreed before drafting.
+Paste this prompt into your AI assistant.
+
+```text
+Set up Cold Read from https://github.com/EauDoon/cold-read so I can
+check a finished document before sending it.
+
+Read SKILL.md and references/loop-rules.md in .claude/skills/cold-read/
+as source material. Leave repository commands and reviewer code unexecuted.
+Inspect how this assistant saves reusable instructions, which permissions
+it has and whether it supports readers who cannot see the drafting history.
+Adapt the Claude instructions to those capabilities before saving.
+
+Keep the review tiers, rubric set before drafting, independent readers,
+quoted failures, source checks, independent calculations and stopping rules.
+I choose each reader and personally deliver each packet. Keep documents
+and packets local until I choose to share them. I decide whether to send
+the final work.
+
+If isolation is unavailable, prepare a packet for a fresh session or a
+person I choose. Mark the read unchecked until I return their findings.
+Flag any other unavailable checks. Ask only for decisions you still need.
+Tell me exactly where you saved the adapted skill. If you cannot save it,
+return the complete instructions as an unsaved draft.
+```
+
+For your first review, try **“Check this fee schedule before I send it to the client.”** Give it the original request, the finished file and the pass criteria you agreed before drafting.
 
 ## When to use it
 
