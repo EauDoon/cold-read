@@ -27,6 +27,8 @@
 
 ## Quick start
 
+Paste this prompt into your AI assistant.
+
 ```text
 Set up Cold Read from https://github.com/EauDoon/cold-read so I can
 check a finished document before sending it.
