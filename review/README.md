@@ -38,6 +38,22 @@ node scripts/review.mjs template --frozen frozen.json --artifact draft.md --roun
 
 In `cold-read.inputs/v1`, `artifactId` is SHA-256 of the draft's UTF-8 bytes, including a leading byte-order mark, line endings and final newline. `rubricId` is the validated frozen rubric fingerprint, so formatting the frozen JSON preserves it. `inputsId` is SHA-256 of the UTF-8 encoding of the compact JSON array `["cold-read.inputs/v1",rubricId,artifactId]`, using the two lowercase hexadecimal digests as strings. The pin covers those two inputs. Round, lens, reader identity and original request retain their existing checks. Keep fingerprints private when the source text is easy to guess.
 
+## Retain the original brief
+
+For a review with a brief lens, record the request as soon as the coordinator accepts it. Run the following command before the draft exists and keep its `briefId` in the review log. It is SHA-256 of the exact UTF-8 request, including the byte-order mark, line endings and final newline when present.
+
+```bash
+node scripts/review.mjs pin-brief --request request.txt
+```
+
+At handoff, copy that saved digest into `BRIEF_ID`. Retain the draft pin separately as described above.
+
+```bash
+node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens brief --request request.txt --expect-brief "$BRIEF_ID" --expect-inputs "$INPUTS_ID"
+```
+
+Pass the same `--request` and `--expect-brief` pair when preparing the brief receipt template and when assessing the review. A missing or changed request exits 1 before output. Other lenses receive only their usual packet. A revised draft needs a fresh draft pin while the original request keeps its brief pin across rounds.
+
 ## Close and record
 
 For numeric criteria, the operator runs the independent recompute outside this tool. Then record one entry per checked criterion in `numeric.json`: `criterion`, the current `artifactId` from the receipt template, a non-identifying `executionId`, and a `note` naming the evidence. The tool never executes reader-provided scripts, authenticates readers, or adjudicates whether a quote supports a claim.

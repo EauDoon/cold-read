@@ -166,6 +166,26 @@ test("the coordinator can pin the exact inputs before preparing or assessing a h
     save("frozen.json", "\uFEFF" + JSON.stringify(frozen, null, 2));
     save("request.txt", request);
     save("receipts.json", "[]");
+    const retainedBrief = digestOf(Buffer.from(request));
+    const briefPin = invoke("pin-brief", "--request", "request.txt");
+    assert.equal(briefPin.status, 0, briefPin.stderr);
+    assert.deepEqual(JSON.parse(briefPin.stdout), { briefId: retainedBrief });
+    const briefStages = [
+      ["packet", "--lens", "brief"], ["template", "--lens", "brief"], ["assess", "--receipts", "receipts.json"],
+    ];
+    for (const [cmd, ...opts] of briefStages) {
+      const args = [cmd, ...inputs, "--round", "1", ...opts, "--request", "request.txt"];
+      const ordinary = invoke(...args);
+      const pinned = invoke(...args, "--expect-brief", retainedBrief);
+      assert.equal(pinned.status, cmd === "assess" ? 2 : 0, pinned.stderr);
+      assert.equal(pinned.stdout, ordinary.stdout);
+      save("request.txt", request + "\n");
+      const changed = invoke(...args, "--expect-brief", retainedBrief);
+      assert.equal(changed.status, 1);
+      assert.equal(changed.stdout, "");
+      assert.match(changed.stderr, /brief pin/);
+      save("request.txt", request);
+    }
     const pin = invoke("pin-inputs", ...inputs);
     assert.equal(pin.status, 0, pin.stderr);
     const format = "cold-read.inputs/v1";

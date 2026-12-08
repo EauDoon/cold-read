@@ -212,11 +212,13 @@ export function parseInputJson(text) { return JSON.parse(text.replace(/^\uFEFF/,
 function readJson(path) { return parseInputJson(readText(path)); }
 const usage = `Usage:
   node scripts/review.mjs freeze --rubric rubric.json
+  node scripts/review.mjs pin-brief --request request.txt
   node scripts/review.mjs pin-inputs --frozen frozen.json --artifact draft.md
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
 Options: packet/template/assess accept --expect-inputs INPUTS_ID from pin-inputs.
+  For a routed brief, pass --request request.txt --expect-brief BRIEF_ID from pin-brief.
   --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
 
 export function cli(argv) {
@@ -224,10 +226,11 @@ export function cli(argv) {
   if (!command || command === "--help" || command === "-h") return { help: usage, exit: 0 };
   const commandOptions = {
     freeze: ["rubric"],
+    "pin-brief": ["request"],
     "pin-inputs": ["frozen", "artifact"],
-    packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs"],
-    template: ["frozen", "artifact", "round", "lens", "request", "expect-inputs"],
-    assess: ["frozen", "artifact", "round", "receipts", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs"],
+    packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
+    template: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
+    assess: ["frozen", "artifact", "round", "receipts", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs", "expect-brief"],
   };
   must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
   const options = Object.fromEntries(commandOptions[command].map((key) => [key, { type: ["ledger", "require-clean"].includes(key) ? "boolean" : "string" }]));
@@ -243,6 +246,11 @@ export function cli(argv) {
     return values[key];
   };
   if (command === "freeze") return { output: freeze(readJson(required("rubric"))), exit: 0 };
+  if (command === "pin-brief") {
+    const request = readText(required("request"));
+    must(isText(request), "brief lens needs the original request");
+    return { output: { briefId: hash(request) }, exit: 0 };
+  }
   const frozen = readJson(required("frozen"));
   const artifact = readText(required("artifact"));
   if (command === "pin-inputs") return { output: inputPin(frozen, artifact), exit: 0 };
@@ -255,6 +263,12 @@ export function cli(argv) {
   must(roundString === "1" || roundString === "2", "--round must be 1 or 2");
   const round = Number(roundString);
   const request = values.request === undefined ? undefined : readText(required("request"));
+  const expectedBrief = values["expect-brief"];
+  if (expectedBrief !== undefined) {
+    must(digest.test(expectedBrief), "--expect-brief needs one lowercase SHA-256 digest");
+    must(isText(request), "--expect-brief needs the original --request");
+    must(hash(request) === expectedBrief, "brief pin differs from the retained request");
+  }
   if (command === "packet") return { output: packet(frozen, artifact, round, required("lens"), request), exit: 0 };
   if (command === "template") return { output: template(frozen, artifact, round, required("lens"), request), exit: 0 };
   const report = assess({
