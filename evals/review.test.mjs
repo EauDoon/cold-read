@@ -117,6 +117,14 @@ test("installed-style CLI pipeline refuses malformed input and disambiguates exi
     const preserved = invoke("packet", "--frozen", "frozen.json", "--artifact", "draft.md", "--round", "1", "--lens", "evidence");
     assert.equal(preserved.status, 0, preserved.stderr);
     assert.equal(JSON.parse(preserved.stdout).artifact, markedDraft);
+    writeFileSync(join(tmp, "revised.md"), "Delivery moved to Monday.");
+    for (const [first, second] of [["draft.md", "revised.md"], ["revised.md", "draft.md"]]) {
+      const ambiguous = invoke("packet", "--frozen", "frozen.json", "--artifact", first,
+        "--artifact=" + second, "--round", "1", "--lens", "evidence");
+      assert.equal(ambiguous.status, 1);
+      assert.equal(ambiguous.stdout, "");
+      assert.match(ambiguous.stderr, /--artifact.*once/);
+    }
     writeFileSync(join(tmp, "draft.md"), artifact);
     const options = ["--frozen", "frozen.json", "--artifact", "draft.md", "--round", "1"];
     const one = invoke("template", ...options, "--lens", "evidence");

@@ -231,8 +231,13 @@ export function cli(argv) {
   };
   must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
   const options = Object.fromEntries(commandOptions[command].map((key) => [key, { type: ["ledger", "require-clean"].includes(key) ? "boolean" : "string" }]));
-  if (Object.hasOwn(options, "expect-inputs")) options["expect-inputs"].multiple = true;
-  const { values } = parseArgs({ args, options });
+  const { values, tokens } = parseArgs({ args, options, tokens: true });
+  const seen = new Set();
+  for (const token of tokens) {
+    if (token.kind !== "option" || options[token.name].type === "boolean") continue;
+    must(!seen.has(token.name), "provide --" + token.name + " only once");
+    seen.add(token.name);
+  }
   const required = (key) => {
     must(isText(values[key]), "missing --" + key);
     return values[key];
@@ -243,8 +248,8 @@ export function cli(argv) {
   if (command === "pin-inputs") return { output: inputPin(frozen, artifact), exit: 0 };
   const expected = values["expect-inputs"];
   if (expected !== undefined) {
-    must(expected.length === 1 && digest.test(expected[0]), "--expect-inputs needs one lowercase SHA-256 digest");
-    must(inputPin(frozen, artifact).inputsId === expected[0], "input pin differs from the retained rubric and draft");
+    must(digest.test(expected), "--expect-inputs needs one lowercase SHA-256 digest");
+    must(inputPin(frozen, artifact).inputsId === expected, "input pin differs from the retained rubric and draft");
   }
   const roundString = required("round");
   must(roundString === "1" || roundString === "2", "--round must be 1 or 2");
