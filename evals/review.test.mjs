@@ -117,6 +117,14 @@ test("installed-style CLI pipeline refuses malformed input and disambiguates exi
     const preserved = invoke("packet", "--frozen", "frozen.json", "--artifact", "draft.md", "--round", "1", "--lens", "evidence");
     assert.equal(preserved.status, 0, preserved.stderr);
     assert.equal(JSON.parse(preserved.stdout).artifact, markedDraft);
+    writeFileSync(join(tmp, "revised.md"), "Delivery moved to Monday.");
+    for (const [first, second] of [["draft.md", "revised.md"], ["revised.md", "draft.md"]]) {
+      const ambiguous = invoke("packet", "--frozen", "frozen.json", "--artifact", first,
+        "--artifact=" + second, "--round", "1", "--lens", "evidence");
+      assert.equal(ambiguous.status, 1);
+      assert.equal(ambiguous.stdout, "");
+      assert.match(ambiguous.stderr, /--artifact.*once/);
+    }
     writeFileSync(join(tmp, "draft.md"), artifact);
     const options = ["--frozen", "frozen.json", "--artifact", "draft.md", "--round", "1"];
     const one = invoke("template", ...options, "--lens", "evidence");
@@ -158,6 +166,26 @@ test("the coordinator can pin the exact inputs before preparing or assessing a h
     save("frozen.json", "\uFEFF" + JSON.stringify(frozen, null, 2));
     save("request.txt", request);
     save("receipts.json", "[]");
+    const retainedBrief = digestOf(Buffer.from(request));
+    const briefPin = invoke("pin-brief", "--request", "request.txt");
+    assert.equal(briefPin.status, 0, briefPin.stderr);
+    assert.deepEqual(JSON.parse(briefPin.stdout), { briefId: retainedBrief });
+    const briefStages = [
+      ["packet", "--lens", "brief"], ["template", "--lens", "brief"], ["assess", "--receipts", "receipts.json"],
+    ];
+    for (const [cmd, ...opts] of briefStages) {
+      const args = [cmd, ...inputs, "--round", "1", ...opts, "--request", "request.txt"];
+      const ordinary = invoke(...args);
+      const pinned = invoke(...args, "--expect-brief", retainedBrief);
+      assert.equal(pinned.status, cmd === "assess" ? 2 : 0, pinned.stderr);
+      assert.equal(pinned.stdout, ordinary.stdout);
+      save("request.txt", request + "\n");
+      const changed = invoke(...args, "--expect-brief", retainedBrief);
+      assert.equal(changed.status, 1);
+      assert.equal(changed.stdout, "");
+      assert.match(changed.stderr, /brief pin/);
+      save("request.txt", request);
+    }
     const pin = invoke("pin-inputs", ...inputs);
     assert.equal(pin.status, 0, pin.stderr);
     const format = "cold-read.inputs/v1";

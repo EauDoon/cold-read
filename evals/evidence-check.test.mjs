@@ -191,7 +191,8 @@ test("unmapped, deferred, and invalid holdings are distinct and invalid inventor
   c.put("inventory", c.inventory);
   rmSync(c.evidenceFile);
   symlinkSync(c.opFile, c.evidenceFile);
-  invalid("symlink");
+  assert.match(c.check("symlink", 1), /^cold-read reconciliation: evidence entry must be a regular file\s*$/);
+  assert.equal(existsSync(c.path("symlink")), false);
   rmSync(c.evidenceFile);
   writeFileSync(c.evidenceFile, "");
   truncateSync(c.evidenceFile, 64 * 1024 * 1024 + 1);

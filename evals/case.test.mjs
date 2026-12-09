@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -141,8 +142,20 @@ test("incomplete work can be closed explicitly on hold; journal damage fails clo
   assert.match(run("audit",["--expect-tip",bookmark.tip],1), /differs/);
   rmSync(join(dir,"00001.json"));
   assert.match(run("audit",[],1), /gap/);
-  symlinkSync(saved, join(dir,"00001.json"));
-  run("audit",[],1);
+});
+
+test("audit refuses an event alias to the same valid bytes inside its journal", (t) => {
+  const { dir, run } = workspace(t);
+  const first = join(dir, "00001.json");
+  const pending = ".pending-" + randomUUID();
+  const verified = run("audit");
+  copyFileSync(first, join(dir, pending));
+  assert.deepEqual(run("audit"), verified);
+  rmSync(first);
+  symlinkSync(pending, first);
+  const diagnostic = run("audit", [], 1);
+  assert.match(diagnostic, /^cold-read case: ELOOP:/);
+  assert.ok(diagnostic.includes(first));
 });
 
 test("concurrent dispatch with a pinned tip has one winner and creates a replayable journal",async (t) => {

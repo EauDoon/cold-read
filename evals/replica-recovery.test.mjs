@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync,
   rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
@@ -185,13 +185,7 @@ test("no majority, alternate encoding, missing link, invalid transition, unsafe 
   blocked({},"misnumbered");
   rmSync(path); rmSync(join(b,index(seq)));
   blocked({replica:[a,b]},"no-valid-copy");
-  const link=join(f.root,"linked");
-  symlinkSync(b,link);
-  cli("recovery","scan",{...opts,replica:[a,link]},1);
-  cli("recovery","scan",{...opts,replica:[a,a]},1);
-  symlinkSync(join(original,index(seq)),path);
-  cli("recovery","scan",opts,1);
-  rmSync(path); writeFileSync(path,"");
+  writeFileSync(path,"");
   truncateSync(path,41*1024*1024);
   cli("recovery","scan",opts,1);
   rmSync(path); chmodSync(a,0o755);
@@ -226,4 +220,32 @@ test("an open reconstructed case can resume its ordinary lifecycle", (t) => {
   assert.equal(packet.artifact,"A synthetic draft.");
   assert.equal(f.run("resumed","audit").events,3);
   assert.equal(f.run("inflight","audit").events,2);
+});
+
+test("scan distinguishes replica identity, physical roots and in-replica event aliases", (t) => {
+  const f = fixture(t);
+  f.seal("draft", "A synthetic draft.\n", "open");
+  const original = join(f.cases, "draft");
+  const [a, b] = copies(f, original);
+  const checkpoint = pins(cli("recovery", "checkpoint", { case: original }));
+  const run = (replica, code = 0) => cli("recovery", "scan", { ...checkpoint, replica }, code);
+  const ready = run([a, b]);
+  assert.equal(ready.status, "recoverable");
+  assert.deepEqual(ready.repairs, []);
+  assert.deepEqual(run([b, a]), ready);
+  assert.match(run([a, a], 1), /^cold-read recovery: replica directories must be distinct\s*$/);
+
+  // A pending name is ignored during inventory. This directory alias resolves to b itself.
+  const rootAlias = join(b, ".pending-" + randomUUID());
+  symlinkSync(".", rootAlias, "dir");
+  assert.deepEqual(run([a, b]), ready);
+  assert.match(run([a, rootAlias], 1), /^cold-read recovery: use physical paths without symlinks\s*$/);
+
+  const event = join(a, index(2));
+  const pending = ".pending-" + randomUUID();
+  copyFileSync(event, join(a, pending));
+  assert.deepEqual(run([a, b]), ready);
+  rmSync(event);
+  symlinkSync(pending, event);
+  assert.match(run([a, b], 1), /^cold-read recovery: replica event must be a size-limited regular file\s*$/);
 });

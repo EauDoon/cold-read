@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fs, { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
 import { fixture } from "./support/delivery-case.mjs";
+import { inspect, sources } from "../scripts/delivery-model.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
@@ -87,10 +89,7 @@ test("reject changed candidates, extra files, traversal, links and forged pins o
   assert.equal(existsSync(blockedOut),false);
   rmSync(join(f.files,".PRIVATE_CASE")); rmSync(join(f.files,"unexpected"),{recursive:true}); rmSync(out);
   assert.equal(f.check(2).slots[0].status,"missing");
-  const bytes = f.put("other",body);
-  symlinkSync(bytes,out);
-  assert.equal(f.check(2).slots[0].status,"unreadable");
-  rmSync(out); copyFileSync(bytes,out);
+  writeFileSync(out,body);
   const renamed = {...source,name:"renamed.md"};
   f.descriptor([renamed]); renameSync(out,join(f.files,renamed.name));
   assert.match(f.pack(planId,blockedOut,1),/plan/);
@@ -111,4 +110,40 @@ test("reject changed candidates, extra files, traversal, links and forged pins o
   f.descriptor([source]);
   writeFileSync(join(f.cases,source.case,"00001.json"),"corrupt\n");
   assert.equal(f.check(2).slots[0].status,"source-invalid");
+});
+
+test("delivery refuses a slot alias to approved bytes inside its outbox", (t) => {
+  const f = fixture(t);
+  const body = "Approved memo.\n";
+  const source = f.seal("memo", body);
+  const manifest = f.descriptor([source]);
+  const slot = join(f.files, source.name);
+  writeFileSync(slot, body);
+  const { planId } = f.check();
+  const reference = "reference.txt";
+  writeFileSync(join(f.files, reference), body);
+  const regular = { status: "blocked", slots: [{ slot: 1, status: "matched" }], extra: 1, planId: null };
+  assert.deepEqual(f.check(2), regular);
+  rmSync(slot);
+  symlinkSync(reference, slot);
+  const refused = { ...regular, slots: [{ slot: 1, status: "unreadable" }] };
+  assert.deepEqual(f.check(2), refused);
+  const archive = join(f.root, "delivery.tar");
+  assert.deepEqual(f.pack(planId, archive, 2), refused);
+  assert.equal(existsSync(archive), false);
+
+  // The later inode check can also mark a slot unreadable. Observe the real open at this slot.
+  const members = sources(manifest, f.cases);
+  const open = t.mock.method(fs, "openSync");
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(inspect(members, f.files), refused);
+    const attempts = open.mock.calls.filter((call) => call.arguments[0] === slot);
+    assert.equal(attempts.length, 1);
+    assert.ok(attempts[0].arguments[1] & fs.constants.O_NOFOLLOW);
+    assert.equal(attempts[0].error?.code, "ELOOP");
+  } finally {
+    open.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
