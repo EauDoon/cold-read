@@ -71,6 +71,81 @@ test("numeric records and all non-brief receipts are needed for paid arithmetic"
   assert.throws(() => run({ receipts: [receipts[0], receipts[0]] }), /duplicate receipt/);
 });
 
+test("a stateless operator can block an incorrect total and explicitly recheck its revision", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cold-read-calculation-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  save("rubric.json", frozen);
+  writeFileSync(join(dir, "brief.txt"), request);
+  const recomputed = 250 + 49;
+  const revised = artifact.replace("300", String(recomputed));
+  const digestOf = (value) => createHash("sha256").update(value).digest("hex");
+  function check(round, text, records, ...options) {
+    writeFileSync(join(dir, "draft.md"), text);
+    save("receipts.json", full.lenses.map((lens, index) => good(lens, `Round${round}Reader${index}`, text, round)));
+    save("evidence.json", records);
+    const args = ["assess", "--frozen", "rubric.json", "--request", "brief.txt", "--artifact", "draft.md",
+      "--round", String(round), "--receipts", "receipts.json", "--numeric-evidence", "evidence.json"];
+    if (round === 2) args.push("--prior", "first.json");
+    return spawnSync(process.execPath, [cli, ...args, ...options], { cwd: dir, encoding: "utf8" });
+  }
+  const firstRun = { criterion: "price", artifactId: digestOf(artifact), executionId: "CalcA",
+    note: `Line items sum to ${recomputed}; draft shows 300.` };
+  const mismatch = { ...firstRun, matchesArtifact: false };
+  assert.equal(check(1, artifact, [firstRun]).status, 0); // Existing unflagged evidence stays compatible.
+  const first = check(1, artifact, [mismatch]);
+  assert.equal(first.status, 2, first.stderr);
+  const report = JSON.parse(first.stdout);
+  assert.equal(report.verdict, "BLOCKED");
+  assert.deepEqual(report.numericDisputes, [firstRun]);
+  save("first.json", report);
+  const summary = JSON.parse(check(1, artifact, [mismatch], "--ledger").stdout);
+  assert.equal(summary.numericDisputes, 1);
+  assert.doesNotMatch(JSON.stringify(summary), /CalcA|Line items/);
+  const next = { ...firstRun, artifactId: digestOf(revised), executionId: "CalcB", note: "Recomputed on the revision." };
+  for (const records of [[], [next], [{ ...next, matchesArtifact: false }]]) {
+    const open = check(2, revised, records);
+    assert.equal(open.status, 2, open.stderr);
+    assert.equal(JSON.parse(open.stdout).numericDisputes.length, 1);
+  }
+  for (const bad of [{ ...next, matchesArtifact: true, executionId: "calca" },
+    { ...next, matchesArtifact: "true" }, { ...mismatch, matchesArtifact: true }]) {
+    const invalid = check(2, revised, [bad]);
+    assert.equal(invalid.status, 1);
+    assert.equal(invalid.stdout, "");
+  }
+  const corrected = check(2, revised, [{ ...next, matchesArtifact: true }]);
+  assert.equal(corrected.status, 0, corrected.stderr);
+  assert.equal(JSON.parse(corrected.stdout).verdict, "CLEAN");
+  assert.equal(JSON.parse(corrected.stdout).numericDisputes, undefined);
+});
+
+test("clearing one operator discrepancy leaves the other one open on an unpaid review", () => {
+  const checks = freeze({ ...full, paidArithmetic: false, lenses: ["evidence", "consistency"],
+    criteria: criteria.map((criterion) => ({ ...criterion, numeric: criterion.id !== "scope" })) });
+  const assessText = (round, text, prior, numericEvidence) => {
+    const receipts = checks.rubric.lenses.map((lens, index) => {
+      const form = template(checks, text, round, lens);
+      return { ...form, reader: `R${round}L${index}`,
+        findings: form.findings.map((f) => ({ ...f, status: "PASS", note: "Reviewed" })) };
+    });
+    return assess({ frozen: checks, artifact: text, receipts, round, prior,
+      numericEvidence: numericEvidence.map((e) => ({ ...e, artifactId: receipts[0].artifactId, note: "Compared with source." })) });
+  };
+  const before = [{ criterion: "price", executionId: "Price1", matchesArtifact: false },
+    { criterion: "date", executionId: "Date1", matchesArtifact: false }];
+  const first = assessText(1, artifact, undefined, before);
+  assert.equal(first.verdict, "BLOCKED");
+  assert.equal(first.numericDisputes.length, 2);
+  const revised = artifact.replace("300", "299");
+  const second = assessText(2, revised, first, [{ criterion: "price", executionId: "Price2", matchesArtifact: true }]);
+  assert.equal(second.verdict, "BLOCKED");
+  assert.deepEqual(second.numericDisputes.map((e) => [e.criterion, e.artifactId]), [["date", first.artifactId]]);
+  assert.equal(ledger(second).numericDisputes, 1);
+  assert.throws(() => assessText(2, revised, { ...first, numericDisputes: [first.numericDisputes[0], first.numericDisputes[0]] }, []), /duplicate prior/);
+});
+
 test("round two demands real revision and fresh distinct reader IDs", () => {
   const first = successful();
   first[1].findings[1] = { criterion: "date", status: "FAIL", quote: "Friday", note: "Date ambiguous" };

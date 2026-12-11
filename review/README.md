@@ -58,6 +58,8 @@ Pass the same `--request` and `--expect-brief` pair when preparing the brief rec
 
 For numeric criteria, the operator runs the independent recompute outside this tool. Then record one entry per checked criterion in `numeric.json`: `criterion`, the current `artifactId` from the receipt template, a non-identifying `executionId`, and a `note` naming the evidence. The tool never executes reader-provided scripts, authenticates readers, or adjudicates whether a quote supports a claim.
 
+Set `matchesArtifact` to `true` or `false` in each new calculation record. For example, if two line items add to 299 and the draft shows 300, record `false` and explain the difference in the note. The assessment exits 2 with a BLOCKED verdict even if every reader passed. The full report includes the open calculation under `numericDisputes`. The compact ledger gives its count.
+
 ```bash
 node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json --numeric-evidence numeric.json --request request.txt > report.json
 ```
@@ -67,5 +69,7 @@ Omit `--request` when the rubric does not route the brief lens. Otherwise, its h
 Exit 1 means invalid input, exit 2 means BLOCKED, and exit 0 means CLEAN or PASS WITH NOTES. Add `--require-clean` to return exit 2 for PASS WITH NOTES too. Check the verdict before any delivery. A single quoted failure blocks; a missing numeric recompute also blocks paid arithmetic. For other work it remains explicitly unchecked.
 
 For FULL round two, rerun against changed artifact bytes with `--round 2 --prior report.json`, different reader IDs, and a fresh recompute. The full report shows newly failing lens/criterion pairs and fixes only when the new receipt explicitly passes them. A previously failed check remains blocking if the new reader did not pass it or is missing. The workflow accepts no third round. The v2 format adds brief binding and does not accept earlier workbench receipts or verdicts; regenerate the templates and assess again against the preserved originals. DELTA eligibility, independence, the correctness of recomputes, out-of-band decisions and whether only necessary revisions were made still need human judgment.
+
+A completed FULL first round with a numeric discrepancy can also start round two. Recalculate each disputed criterion on the revised text, give it a fresh execution ID, and set `matchesArtifact` explicitly. A matching result clears that dispute. A missing, unflagged or mismatched result keeps it open. Existing calculation files without the flag still work for the original workflow. Use this version of the CLI when continuing a report that contains `numericDisputes`.
 
 Add `--ledger` to emit only the format, fingerprints, tier, round, verdict, and counts. A ledger record omits artifact text, requests, notes, quotes, and reader IDs. Treat artifact fingerprints as sensitive if their source text is easy to guess. This output is a record to save in your approved audit store, not an automatic write to it.

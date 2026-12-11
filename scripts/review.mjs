@@ -102,6 +102,16 @@ function receipt(item, expected, artifact, numericIds) {
   return item;
 }
 
+const numericRecordFields = ["criterion", "artifactId", "executionId", "note"];
+
+function checkNumericRecord(entry, artifactId, numericIds, optionalFields = []) {
+  record(entry, "numeric evidence", numericRecordFields, optionalFields);
+  must(numericIds.has(entry.criterion), "unexpected numeric criterion");
+  must(entry.artifactId === artifactId, "numeric evidence refers to a different artifact");
+  must(typeof entry.executionId === "string" && id.test(entry.executionId) && isText(entry.note),
+    "numeric evidence needs an operator run ID and note");
+}
+
 // Case journals can supply verified arithmetic discrepancies from their stored first round.
 export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior, request }, priorRecomputes = []) {
   const { rubric, rubricId } = checkedFreeze(frozen);
@@ -111,13 +121,25 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   const expected = new Map(rubric.lenses.map((lens) => [lens, template(frozen, artifact, round, lens, lens === "brief" ? request : undefined)]));
   const briefId = usesBrief ? expected.get("brief").briefId : null;
   const artifactId = hash(artifact);
+  const numericIds = new Set(rubric.criteria.filter((c) => c.numeric).map((c) => c.id));
+  const disputes = new Map();
+  const priorNumericRuns = new Set();
   if (round === 1) must(prior === undefined, "prior review is only allowed for round 2");
   else {
-    record(prior, "prior review", ["format", "rubricId", "artifactId", "tier", "round", "verdict", "readers", "received", "required", "failures", "unchecked", "regression", "briefId", "unresolvedPrior"]);
+    record(prior, "prior review", ["format", "rubricId", "artifactId", "tier", "round", "verdict", "readers", "received", "required", "failures", "unchecked", "regression", "briefId", "unresolvedPrior"], ["numericDisputes"]);
+    if (Object.hasOwn(prior, "numericDisputes")) {
+      must(Array.isArray(prior.numericDisputes) && prior.numericDisputes.length > 0, "invalid prior numeric disputes");
+      for (const dispute of prior.numericDisputes) {
+        checkNumericRecord(dispute, prior.artifactId, numericIds);
+        must(!disputes.has(dispute.criterion), "duplicate prior numeric dispute");
+        disputes.set(dispute.criterion, dispute);
+        priorNumericRuns.add(dispute.executionId.toLowerCase());
+      }
+    }
     must(prior.format === format && prior.rubricId === rubricId && prior.round === 1 && prior.tier === "FULL" && prior.briefId === briefId &&
-      prior.verdict === "BLOCKED" && Array.isArray(prior.failures) && (prior.failures.length > 0 || priorRecomputes.length > 0) &&
+      prior.verdict === "BLOCKED" && Array.isArray(prior.failures) && (prior.failures.length > 0 || priorRecomputes.length > 0 || disputes.size > 0) &&
       Array.isArray(prior.received) && prior.received.length === rubric.lenses.length &&
-      rubric.lenses.every((lens) => prior.received.includes(lens)), "round 2 requires a completed first-round report with a quoted failure");
+      rubric.lenses.every((lens) => prior.received.includes(lens)), "round 2 requires a completed first-round report with a quoted failure or numeric discrepancy");
     must(priorRecomputes.every((e) => e && e.matchesArtifact === false && e.artifactId === prior.artifactId &&
       rubric.criteria.some((c) => c.numeric && c.id === e.criterion)), "invalid prior operator discrepancy");
     must(prior.failures.every((f) => f && expected.has(f.lens) &&
@@ -129,7 +151,6 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
       prior.readers.every((reader) => typeof reader === "string" && id.test(reader)) &&
       new Set(prior.readers.map((reader) => reader.toLowerCase())).size === prior.readers.length, "prior review has invalid reader IDs");
   }
-  const numericIds = new Set(rubric.criteria.filter((c) => c.numeric).map((c) => c.id));
   const seen = new Set();
   const readers = new Set();
   const priorIds = new Set((prior?.readers ?? []).map((reader) => reader.toLowerCase()));
@@ -153,10 +174,18 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   for (const lens of expected.keys()) if (!seen.has(lens)) unchecked.push({ lens, note: "missing reader receipt" });
   const closed = new Set();
   for (const evidence of numericEvidence) {
-    record(evidence, "numeric evidence", ["criterion", "artifactId", "executionId", "note"]);
-    must(numericIds.has(evidence.criterion) && !closed.has(evidence.criterion), "unexpected or duplicate numeric evidence");
-    must(evidence.artifactId === artifactId, "numeric evidence refers to a different artifact");
-    must(typeof evidence.executionId === "string" && id.test(evidence.executionId) && isText(evidence.note), "numeric evidence needs an operator run ID and note");
+    checkNumericRecord(evidence, artifactId, numericIds, ["matchesArtifact"]);
+    must(!closed.has(evidence.criterion), "unexpected or duplicate numeric evidence");
+    must(!Object.hasOwn(evidence, "matchesArtifact") || typeof evidence.matchesArtifact === "boolean", "matchesArtifact must be boolean");
+    if (disputes.has(evidence.criterion)) {
+      must(!priorNumericRuns.has(evidence.executionId.toLowerCase()), "a disputed calculation needs a fresh operator run ID");
+    }
+    if (evidence.matchesArtifact === false) {
+      const { criterion, artifactId, executionId, note } = evidence;
+      disputes.set(criterion, { criterion, artifactId, executionId, note });
+    } else if (evidence.matchesArtifact === true) {
+      disputes.delete(evidence.criterion);
+    }
     closed.add(evidence.criterion);
   }
   for (const criterion of numericIds) if (!closed.has(criterion)) unchecked.push({ criterion, note: "no operator recompute recorded" });
@@ -174,18 +203,23 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
       .map(({ lens, criterion }) => ({ lens, criterion })).sort(order);
     regression = { fixed, newlyFailing, divergence: newlyFailing > 0 && newlyFailing >= previous.size };
   }
-  const verdict = failures.length || unresolvedPrior.length || (rubric.paidArithmetic && numericUnchecked)
+  const verdict = failures.length || unresolvedPrior.length || disputes.size || (rubric.paidArithmetic && numericUnchecked)
     ? "BLOCKED" : unchecked.length ? "PASS WITH NOTES" : "CLEAN";
   return {
     format, rubricId, artifactId, briefId, tier: rubric.tier, round, verdict,
     readers: [...readers].sort(), received: [...seen].sort(), required: [...expected.keys()].sort(),
     failures: failures.sort(order), unchecked: unchecked.sort(order), unresolvedPrior, regression,
+    ...(disputes.size ? { numericDisputes: [...disputes.values()].sort(order) } : {}),
   };
 }
 
 export function ledger(report) {
-  return Object.fromEntries(["format", "rubricId", "artifactId", "tier", "round", "verdict"]
-    .map((k) => [k, report[k]]).concat([["failures", report.failures.length + report.unresolvedPrior.length], ["unchecked", report.unchecked.length]]));
+  const summary = Object.fromEntries(["format", "rubricId", "artifactId", "tier", "round", "verdict"]
+    .map((k) => [k, report[k]]));
+  summary.failures = report.failures.length + report.unresolvedPrior.length;
+  summary.unchecked = report.unchecked.length;
+  if (report.numericDisputes) summary.numericDisputes = report.numericDisputes.length;
+  return summary;
 }
 
 function readText(path) {
