@@ -185,6 +185,9 @@ test("clearing one operator discrepancy leaves the other one open on an unpaid r
   const matching = [{ criterion: "price", executionId: "Price2", matchesArtifact: true },
     { criterion: "date", executionId: "Date2", matchesArtifact: true }];
   assert.throws(() => assessText(2, revised, mixed, [{ ...matching[0], executionId: "dAtE1" }, matching[1]]), /fresh operator run/);
+  for (const stale of ["date1", "PRICE1"]) {
+    assert.throws(() => assessText(2, revised, mixed, [matching[0], { ...matching[1], executionId: stale }]), /fresh operator run/);
+  }
   const corrected = assessText(2, revised, mixed, matching);
   assert.equal(corrected.verdict, "CLEAN");
   assert.deepEqual(corrected.resolvedCalculations, [{ criterion: "price", priorArtifactId: mixed.artifactId,
