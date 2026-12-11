@@ -17,7 +17,7 @@ node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 
 node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence > evidence-receipt.json
 ```
 
-Reader packets and coordinator receipt templates are intentionally separate. Ask the reviewer for PASS, FAIL, or UNCHECKED per criterion (or one overall brief finding for the brief lens), then fill the template. When generating a brief receipt template, pass the same `--request request.txt` as for the brief packet. Set a fresh opaque `reader` ID, keep the IDs and exact artifact bytes unchanged, supply the verbatim artifact `quote` for each FAIL, and record a `note` for every FAIL, UNCHECKED, and numeric finding. Put the completed receipt objects into one array in `receipts.json`; absent readers cannot produce a CLEAN verdict.
+Reader packets and coordinator receipt templates are intentionally separate. Ask the reviewer for PASS, FAIL, or UNCHECKED per criterion (or one overall brief finding for the brief lens), then fill the template. When generating a brief receipt template, pass the same `--request request.txt` as for the brief packet. Set a fresh opaque `reader` ID, keep the IDs and exact artifact bytes unchanged, supply the verbatim artifact `quote` for each FAIL, and record a `note` for every FAIL, UNCHECKED, and numeric finding. Keep each completed receipt file for assessment. Missing receipts remain visible in the verdict.
 
 ## Pin the draft before handoff
 
@@ -61,10 +61,14 @@ For numeric criteria, the operator runs the independent recompute outside this t
 Set `matchesArtifact` to `true` or `false` in each new calculation record. For example, if two line items add to 299 and the draft shows 300, record `false` and explain the difference in the note. The assessment exits 2 with a BLOCKED verdict even if every reader passed. The full report includes the open calculation under `numericDisputes`. The compact ledger gives its count.
 
 ```bash
-node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json --numeric-evidence numeric.json --request request.txt > report.json
+node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 \
+  --receipt evidence-receipt.json --receipt consistency-receipt.json --receipt brief-receipt.json \
+  --numeric-evidence numeric.json --request request.txt > report.json
 ```
 
 Omit `--request` when the rubric does not route the brief lens. Otherwise, its hash binds the brief receipt and any subsequent round to the original request. Preserve the supplied receipts and numeric records in your private audit store; the assessment is a verdict summary, not a substitute for that evidence.
+
+Use one `--receipt` per completed file, in any order. For an existing JSON array of receipts, use `--receipts receipts.json`. Both input forms apply the same checks and produce the same report for the same receipts.
 
 Exit 1 means invalid input, exit 2 means BLOCKED, and exit 0 means CLEAN or PASS WITH NOTES. Add `--require-clean` to return exit 2 for PASS WITH NOTES too. Check the verdict before any delivery. A single quoted failure blocks; a missing numeric recompute also blocks paid arithmetic. For other work it remains explicitly unchecked.
 

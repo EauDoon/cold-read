@@ -26,6 +26,42 @@ const run = (changes = {}) => assess({ frozen, artifact, round: 1, receipts: suc
   numericEvidence: [{ criterion: "price", artifactId: template(frozen, artifact, 1, "evidence").artifactId, executionId: "Operator1", note: "Verified independently" }],
   ...changes });
 
+test("assess accepts separate returned receipts with the same verdict as the combined array", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cold-read-separate-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  save("frozen.json", frozen);
+  writeFileSync(join(dir, "draft.md"), artifact);
+  writeFileSync(join(dir, "request.txt"), request);
+  const receipts = successful();
+  save("all.json", receipts);
+  for (const receipt of receipts) save(receipt.lens + ".json", receipt);
+  save("numeric.json", [{ criterion: "price", artifactId: receipts[0].artifactId,
+    executionId: "Calc1", note: "Compared against the source.", matchesArtifact: true }]);
+  const assessFiles = (...args) => spawnSync(process.execPath, [cli, "assess", "--frozen", "frozen.json",
+    "--artifact", "draft.md", "--request", "request.txt", "--round", "1", "--numeric-evidence", "numeric.json",
+    ...args], { cwd: dir, encoding: "utf8" });
+  const separate = [...receipts].reverse().flatMap(({ lens }) => ["--receipt", lens + ".json"]);
+  for (const mode of [[], ["--ledger"]]) {
+    const combined = assessFiles("--receipts", "all.json", ...mode);
+    const oneAtATime = assessFiles(...separate, ...mode);
+    assert.equal(oneAtATime.status, 0, oneAtATime.stderr);
+    assert.equal(oneAtATime.stdout, combined.stdout);
+    assert.equal(JSON.parse(oneAtATime.stdout).verdict, "CLEAN");
+  }
+  const partial = assessFiles("--receipt", "evidence.json", "--receipt", "consistency.json", "--require-clean");
+  assert.equal(partial.status, 2);
+  assert.equal(JSON.parse(partial.stdout).verdict, "PASS WITH NOTES");
+  save("old.json", { ...receipts[0], artifactId: "0".repeat(64) });
+  for (const args of [[], ["--receipts", "all.json", ...separate], ["--receipt", "all.json"],
+    ["--receipt", "evidence.json", "--receipt", "evidence.json"], ["--receipt", "old.json"], ["--receipt", "missing.json"]]) {
+    const result = assessFiles(...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+  }
+});
+
 test("freeze checks tier, cardinality, duplicated rules and distinct lenses", () => {
   assert.equal(freeze({ ...full, criteria: criteria.map((c) => ({ ...c, numeric: c.numeric ?? false })) }).rubricId, frozen.rubricId);
   assert.throws(() => freeze({ ...full, criteria: criteria.slice(1) }), /3 to 6/);
