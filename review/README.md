@@ -72,4 +72,8 @@ For FULL round two, rerun against changed artifact bytes with `--round 2 --prior
 
 A completed FULL first round with a numeric discrepancy can also start round two. Recalculate each disputed criterion on the revised text, give it a fresh execution ID, and set `matchesArtifact` explicitly. A matching result clears that dispute. A missing, unflagged or mismatched result keeps it open. Existing calculation files without the flag still work for the original workflow. Use this version of the CLI when continuing a report that contains `numericDisputes`.
 
+The first-round report records the criterion and execution ID of each submitted calculation whenever a dispute is open. The recheck must use an ID that was unused across that first round, including calculations that matched. The final report lists cleared criteria in `resolvedCalculations` with their original artifact and run IDs and their replacement run IDs. The compact ledger gives only the number cleared.
+
+Older reports can continue directly when their disputes account for every recorded calculation. If the CLI asks for the missing run history, reassess the first round with the original draft, receipts and numeric evidence using this version. Supply that regenerated report as `--prior` for the revised draft.
+
 Add `--ledger` to emit only the format, fingerprints, tier, round, verdict, and counts. A ledger record omits artifact text, requests, notes, quotes, and reader IDs. Treat artifact fingerprints as sensitive if their source text is easy to guess. This output is a record to save in your approved audit store, not an automatic write to it.
