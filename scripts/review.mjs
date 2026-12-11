@@ -206,14 +206,14 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
     checkNumericRecord(evidence, artifactId, numericIds, ["matchesArtifact"]);
     must(!closed.has(evidence.criterion), "unexpected or duplicate numeric evidence");
     must(!Object.hasOwn(evidence, "matchesArtifact") || typeof evidence.matchesArtifact === "boolean", "matchesArtifact must be boolean");
+    if (history) {
+      must(!history.ids.has(evidence.executionId.toLowerCase()), "rechecking the revised artifact needs a fresh operator run ID");
+    }
     const previous = disputes.get(evidence.criterion);
-    if (previous) {
-      must(!history.ids.has(evidence.executionId.toLowerCase()), "a disputed calculation needs a fresh operator run ID");
-      if (evidence.matchesArtifact === true) {
-        must(history.complete, "reassess round 1 with its original inputs to retain all operator run IDs before clearing this dispute");
-        resolvedCalculations.push({ criterion: evidence.criterion, priorArtifactId: previous.artifactId,
-          priorExecutionId: previous.executionId, executionId: evidence.executionId });
-      }
+    if (previous && evidence.matchesArtifact === true) {
+      must(history.complete, "reassess round 1 with its original inputs to retain all operator run IDs before clearing this dispute");
+      resolvedCalculations.push({ criterion: evidence.criterion, priorArtifactId: previous.artifactId,
+        priorExecutionId: previous.executionId, executionId: evidence.executionId });
     }
     if (evidence.matchesArtifact === false) {
       const { criterion, artifactId, executionId, note } = evidence;
