@@ -290,6 +290,7 @@ const usage = `Usage:
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
+  assess also accepts one --receipt FILE per returned reader receipt.
 Options: packet/template/assess accept --expect-inputs INPUTS_ID from pin-inputs.
   For a routed brief, pass --request request.txt --expect-brief BRIEF_ID from pin-brief.
   --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
@@ -303,14 +304,16 @@ export function cli(argv) {
     "pin-inputs": ["frozen", "artifact"],
     packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
     template: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
-    assess: ["frozen", "artifact", "round", "receipts", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs", "expect-brief"],
+    assess: ["frozen", "artifact", "round", "receipts", "receipt", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs", "expect-brief"],
   };
   must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
-  const options = Object.fromEntries(commandOptions[command].map((key) => [key, { type: ["ledger", "require-clean"].includes(key) ? "boolean" : "string" }]));
+  const options = Object.fromEntries(commandOptions[command].map((key) => [key, {
+    type: ["ledger", "require-clean"].includes(key) ? "boolean" : "string", multiple: key === "receipt",
+  }]));
   const { values, tokens } = parseArgs({ args, options, tokens: true });
   const seen = new Set();
   for (const token of tokens) {
-    if (token.kind !== "option" || options[token.name].type === "boolean") continue;
+    if (token.kind !== "option" || options[token.name].type === "boolean" || options[token.name].multiple) continue;
     must(!seen.has(token.name), "provide --" + token.name + " only once");
     seen.add(token.name);
   }
@@ -344,8 +347,18 @@ export function cli(argv) {
   }
   if (command === "packet") return { output: packet(frozen, artifact, round, required("lens"), request), exit: 0 };
   if (command === "template") return { output: template(frozen, artifact, round, required("lens"), request), exit: 0 };
+  let receipts;
+  if (values.receipt) {
+    must(values.receipts === undefined, "choose either --receipt files or one --receipts array");
+    must(values.receipt.every(isText), "each --receipt needs a filename");
+    must(values.receipt.length <= checkedFreeze(frozen).rubric.lenses.length, "provide at most one receipt per routed lens");
+    receipts = values.receipt.map(readJson);
+  } else {
+    must(values.receipts !== undefined, "provide --receipt FILE for each returned receipt or --receipts ARRAY_FILE");
+    receipts = readJson(required("receipts"));
+  }
   const report = assess({
-    frozen, artifact, round, request, receipts: readJson(required("receipts")),
+    frozen, artifact, round, request, receipts,
     numericEvidence: values["numeric-evidence"] ? readJson(values["numeric-evidence"]) : undefined,
     prior: values.prior ? readJson(values.prior) : undefined,
   });
