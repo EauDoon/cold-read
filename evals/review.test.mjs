@@ -144,6 +144,26 @@ test("clearing one operator discrepancy leaves the other one open on an unpaid r
   assert.deepEqual(second.numericDisputes.map((e) => [e.criterion, e.artifactId]), [["date", first.artifactId]]);
   assert.equal(ledger(second).numericDisputes, 1);
   assert.throws(() => assessText(2, revised, { ...first, numericDisputes: [first.numericDisputes[0], first.numericDisputes[0]] }, []), /duplicate prior/);
+
+  const mixed = assessText(1, artifact, undefined, [before[0], { ...before[1], matchesArtifact: true }]);
+  const matching = [{ criterion: "price", executionId: "Price2", matchesArtifact: true },
+    { criterion: "date", executionId: "Date2", matchesArtifact: true }];
+  assert.throws(() => assessText(2, revised, mixed, [{ ...matching[0], executionId: "dAtE1" }, matching[1]]), /fresh operator run/);
+  const corrected = assessText(2, revised, mixed, matching);
+  assert.equal(corrected.verdict, "CLEAN");
+  assert.deepEqual(corrected.resolvedCalculations, [{ criterion: "price", priorArtifactId: mixed.artifactId,
+    priorExecutionId: "Price1", executionId: "Price2" }]);
+  const compact = ledger(corrected);
+  assert.equal(compact.resolvedCalculations, 1);
+  assert.doesNotMatch(JSON.stringify(compact), /Price1|Price2/);
+
+  const legacy = { ...first };
+  delete legacy.numericRunHistory;
+  assert.equal(assessText(2, revised, legacy, matching).verdict, "CLEAN");
+  const incomplete = { ...mixed };
+  delete incomplete.numericRunHistory;
+  assert.throws(() => assessText(2, revised, incomplete, matching), /reassess round 1/);
+  assert.equal(assessText(2, revised, incomplete, []).verdict, "BLOCKED");
 });
 
 test("round two demands real revision and fresh distinct reader IDs", () => {
