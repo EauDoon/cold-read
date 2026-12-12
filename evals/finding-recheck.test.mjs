@@ -171,6 +171,45 @@ test("brief-only disclosure, confirmation, dismissal and sealing preserve finali
   assert.deepEqual(held.run("audit"), heldTip);
 });
 
+test("retrieving a pending packet by request ID cannot start or redirect a recheck", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("retry");
+  const original = c.request("all", "total");
+  const retrieve = (id, ...args) =>
+    ["--lens", "all", "--criterion", "total", "--expect-request", id, ...args];
+  const refuse = (args) => {
+    const audit = c.run("audit");
+    const result = spawnSync(process.execPath, [executable, "finding-request", "--case", c.dir, ...args],
+      { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(!result.stderr.includes(draft) && !result.stderr.includes(original.requestId));
+    assert.deepEqual(c.run("audit"), audit);
+  };
+  c.decide(original, "dismiss");
+  const reviewed = c.run("audit");
+  refuse(retrieve(original.requestId, "--expect-tip", reviewed.tip));
+  assert.ok(c.run("status").availableDecisions.includes("release"));
+
+  const current = c.request("all", "total");
+  const sibling = c.request("all", "dates");
+  const pending = c.run("audit");
+  assert.deepEqual(c.run("finding-request", retrieve(current.requestId, "--expect-tip", pending.tip)), current);
+  assert.deepEqual(c.run("audit"), pending);
+  refuse(retrieve(original.requestId));
+  refuse(retrieve(sibling.requestId));
+  refuse(retrieve(""));
+  refuse(retrieve(current.requestId, "--expect-request", current.requestId));
+  refuse(retrieve(current.requestId, "--expect-tip", reviewed.tip));
+
+  c.reply(current, "PrivateOriginalall", {criterion:"total", status:"PASS", note:"Checked again"});
+  refuse(retrieve(current.requestId));
+  assert.deepEqual(c.request("all", "total"), current);
+  c.decide(current, "accept");
+  refuse(retrieve(current.requestId));
+  refuse(["--lens", "all", "--criterion", "dates", "--expect-request", sibling.requestId]);
+});
+
 test("a reader can pin the reissued finding request for the same draft", (t) => {
   const ctx = sandbox(t);
   const c = ctx.open("reissued", true);

@@ -214,6 +214,18 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
    Inspect the packet before sharing it. It contains the exact artifact, one frozen criterion and routing metadata. A brief-lens request uses criterion `brief` and includes the original request. Other rubric rules, earlier findings, operator notes, identities and prior verdicts remain in the journal. This packet still contains the full draft. Send it through the approved channel yourself. Reissuing an outstanding, current request returns the same packet. Starting a new request after a decision creates a new ID.
 
+   To replace a lost packet without starting another request, use the `requestId` you retained for the original request. Check `status` for the same ID under `pendingRechecks` in the `awaiting-reader` phase. Save the current tip as `reviewed_tip` and the ID as `REQUEST_ID`. Write to a new file and check that the command succeeded before sharing it.
+
+   ```sh
+   (
+     set -C
+     node scripts/case.mjs finding-request --case "$case_dir" --lens evidence --criterion sum \
+       --expect-request "$REQUEST_ID" --expect-tip "$reviewed_tip" > "$work/replacement.json"
+   )
+   ```
+
+   With `--expect-request`, this command only reads the case. It exits 1 without a packet if the ID, lens or criterion differs, the receipt changed, a reply arrived or the request ended. A current case tip alone still allows a new request after dismissal. Omit `--expect-request` when you intend to open a new recheck.
+
 2. The original reader can prepare a reply from the delivered packet alone using Node and `scripts/review.mjs`. They do not need the case directory. Use the latest packet for the requested criterion.
 
    If the operator reissued a request for the same draft, the old packet and its reply can still match each other. The operator can use `case.mjs status` to find the current `requestId` under `pendingRechecks` for this lens and criterion in the `awaiting-reader` phase. Give the reader that ID separately. The reader can add `--expect-request "$REQUEST_ID"` to both commands below. A mismatch exits 1 without a form or check result. Copying the ID from the packet itself would miss a superseded request. The operator still confirms that the request is current at submission.
