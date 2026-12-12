@@ -8,7 +8,7 @@ import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handof
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "evidence-template": ["criterion"],
-  "finding-request": ["lens", "criterion"], "finding-submit": ["file"],
+  "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file"],
   "finding-decision-template": ["lens", "criterion"], "finding-decide": ["file", "bind-case"],
   "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
@@ -25,7 +25,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   receipt|evidence|correct --case DIR --file FILE [--bind-case] (require a case version ID)
   decision-template --case DIR
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
-  finding-request --case DIR --lens LENS --criterion ID
+  finding-request --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID] (with --expect-request, read the pending packet without creating a request)
   finding-submit --case DIR --file FILE
   finding-decision-template --case DIR --lens LENS --criterion ID
   finding-preview --case DIR --file FILE [--bind-case]
@@ -132,6 +132,12 @@ function run([command, ...args]) {
       if (command === "finding-decision-template") {
         requireCase(request, "no outstanding request for this lens and criterion");
         return { requestId: request.requestId, caseTip: snapshot.tip, operator: "", reason: "", decision: null };
+      }
+      const expectedRequest = values["expect-request"];
+      if (expectedRequest !== undefined) {
+        requireCase(/^[a-f0-9]{64}$/.test(expectedRequest), "invalid expected request ID");
+        requireCase(request?.requestId === expectedRequest, "no matching pending request for this lens and criterion");
+        requireCase(!request.reply, "request already has a reply, review it before deciding");
       }
       if (!request) {
         save(command, { lens, criterion, nonce: randomBytes(16).toString("hex") });
