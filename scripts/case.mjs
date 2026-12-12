@@ -175,8 +175,14 @@ function run([command, ...args]) {
           projectedVerdict: preview(projected).verdict,
         };
       }
-      if (!saved || !equal(saved, input)) save(command, input);
-      break;
+      const recorded = !saved || !equal(saved, input);
+      if (recorded) save(command, input);
+      // A retry can refer to an older request even when the same finding is pending again.
+      const status = summary(state);
+      const requestId = input.requestId;
+      const phase = existing.decision ? (existing.decision.decision === "accept" ? "accepted" : "dismissed")
+        : status.pendingRechecks.find((r) => r.requestId === requestId).phase;
+      return { tip: snapshot.tip, ...status, findingResult: { requestId, recorded, phase } };
     }
     case "correct": {
       const change = jsonFile("file");

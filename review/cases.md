@@ -290,6 +290,10 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
 While a request is outstanding, release and draft revision are blocked. Preview and assessment report the currently accepted findings, include `releaseBlockedByRechecks`, and exit 2. The operator can still close explicitly on hold, which seals all outstanding work and keeps it available for inspection. A closed case accepts no more responses.
 
+Check `findingResult` in the output of `finding-submit` and `finding-decide`. Its `requestId` identifies the submitted request. `recorded` is true when the command added a journal event and false on an identical retry. The `phase` describes that request, including `accepted` or `dismissed` after a decision.
+
+For example, replaying a reply after dismissal and reissue returns `recorded: false` and `phase: dismissed` for the old ID. The new request still needs its own reply. Match the ID against `pendingRechecks` before following up.
+
 After a restore, check `status` before following up. Each row in `pendingRechecks` includes `hasReply` and a `phase`. For open cases, `next` prioritizes stale requests, then returned findings, then requests still with readers.
 
 | Phase | What to do |
