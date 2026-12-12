@@ -167,6 +167,49 @@ test("brief-only disclosure, confirmation, dismissal and sealing preserve finali
   assert.deepEqual(held.run("audit"), heldTip);
 });
 
+test("a reader checks a completed finding reply offline before the operator records it", (t) => {
+  const ctx = sandbox(t);
+  const standalone = join(ctx.root, "review.mjs");
+  copyFileSync(fileURLToPath(new URL("../scripts/review.mjs", import.meta.url)), standalone);
+  const check = (packet, data, code = 0) => {
+    const args = [standalone, "check-finding-reply", "--file", ctx.file("packet.json", packet),
+      "--reply", ctx.file("reply.json", "\ufeff" + JSON.stringify(data))];
+    const result = spawnSync(process.execPath, args, {encoding:"utf8", cwd:ctx.root, timeout:20000});
+    assert.ifError(result.error);
+    assert.equal(result.status, code, result.stderr);
+    if (code) {
+      assert.equal(result.stdout, "");
+      return result.stderr;
+    }
+    assert.deepEqual(JSON.parse(result.stdout), {checked:true});
+  };
+  const c = ctx.open("reader-check", true);
+  const req = c.request("evidence", "total");
+  const briefReq = c.request("brief", "brief");
+  const audit = c.run("audit");
+  const finding = {criterion:"total", status:"FAIL", quote:"12 USD", note:"Check the amount."};
+  const reply = {requestId:req.requestId, reader:"PrivateOriginalevidence", finding};
+  check(req, reply);
+  for (const invalid of [
+    {...reply, requestId:briefReq.requestId}, {...reply, reader:""}, {...reply, extra:true},
+    ...[{criterion:"dates"}, {quote:undefined}, {quote:"13 USD"}, {note:" "}, {status:"PASS"},
+      {status:"UNCHECKED", quote:undefined, note:undefined}].map((changes) => ({...reply, finding:{...finding, ...changes}}))
+  ]) {
+    check(req, invalid, 1);
+    c.submit("finding-submit", invalid, 1);
+  }
+  assert.match(check({...req, artifact:draft + " edited"}, reply, 1), /draft differs/);
+  const pass = {...reply, finding:{criterion:"total", status:"PASS"}};
+  const numeric = {...req, criterion:{...req.criterion, numeric:true}};
+  assert.match(check(numeric, pass, 1), /require a note/);
+  check(numeric, {...pass, finding:{...pass.finding, note:"Recomputed the total."}});
+  check(req, pass);
+  check(briefReq, {requestId:briefReq.requestId, reader:"PrivateOriginalbrief", finding:{criterion:"brief", status:"PASS"}});
+  assert.deepEqual(c.run("audit"), audit);
+  c.submit("finding-submit", reply);
+  assert.equal(c.run("status").pendingRechecks.find((r) => r.requestId === req.requestId).phase, "awaiting-operator");
+});
+
 test("a reader prepares a finding reply from the delivered packet alone", (t) => {
   const ctx = sandbox(t);
   const standalone = join(ctx.root, "review.mjs");

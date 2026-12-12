@@ -105,10 +105,15 @@ function receipt(item, expected, artifact, numericIds) {
   for (const k of ["rubricId", "artifactId", "round", "lens", "briefId"]) {
     must(item[k] === expected[k], "receipt does not match " + k);
   }
-  must(typeof item.reader === "string" && id.test(item.reader), "receipt needs an opaque reader ID");
-  must(Array.isArray(item.findings) && item.findings.length === expected.findings.length, "receipt needs one finding per assigned criterion");
-  const rules = new Set(expected.findings.map((f) => f.criterion));
-  for (const f of item.findings) {
+  checkFindings(item.reader, item.findings, expected.findings, artifact, numericIds);
+  return item;
+}
+
+function checkFindings(reader, findings, assigned, artifact, numericIds) {
+  must(typeof reader === "string" && id.test(reader), "receipt needs an opaque reader ID");
+  must(Array.isArray(findings) && findings.length === assigned.length, "receipt needs one finding per assigned criterion");
+  const rules = new Set(assigned.map((f) => f.criterion));
+  for (const f of findings) {
     record(f, "finding", ["criterion", "status"], ["quote", "note"]);
     must(rules.delete(f.criterion), "finding repeats or is outside the assigned criteria");
     must(["PASS", "FAIL", "UNCHECKED"].includes(f.status), "invalid finding status");
@@ -117,7 +122,15 @@ function receipt(item, expected, artifact, numericIds) {
     else must(f.quote === undefined, "only a FAIL includes an artifact quote");
     if (f.status !== "PASS" || numericIds.has(f.criterion)) must(isText(f.note), "failure, unchecked, and numeric findings require a note");
   }
-  return item;
+}
+
+function checkFindingReply(packet, reply) {
+  const expected = findingReplyTemplate(packet);
+  record(reply, "finding reply", ["requestId", "reader", "finding"]);
+  must(reply.requestId === expected.requestId, "reply does not match the supplied request ID");
+  const numericIds = new Set(packet.criterion.numeric ? [packet.criterion.id] : []);
+  checkFindings(reply.reader, [reply.finding], [expected.finding], packet.artifact, numericIds);
+  return { checked: true };
 }
 
 const numericRecordFields = ["criterion", "artifactId", "executionId", "note"];
@@ -305,6 +318,7 @@ function readJson(path) { return parseInputJson(readText(path)); }
 const usage = `Usage:
   node scripts/review.mjs freeze --rubric rubric.json
   node scripts/review.mjs finding-reply-template --file recheck.json
+  node scripts/review.mjs check-finding-reply --file recheck.json --reply reader-reply.json
   node scripts/review.mjs pin-brief --request request.txt
   node scripts/review.mjs pin-inputs --frozen frozen.json --artifact draft.md
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
@@ -321,6 +335,7 @@ export function cli(argv) {
   const commandOptions = {
     freeze: ["rubric"],
     "finding-reply-template": ["file"],
+    "check-finding-reply": ["file", "reply"],
     "pin-brief": ["request"],
     "pin-inputs": ["frozen", "artifact"],
     packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
@@ -344,6 +359,9 @@ export function cli(argv) {
   };
   if (command === "freeze") return { output: freeze(readJson(required("rubric"))), exit: 0 };
   if (command === "finding-reply-template") return { output: findingReplyTemplate(readJson(required("file"))), exit: 0 };
+  if (command === "check-finding-reply") {
+    return { output: checkFindingReply(readJson(required("file")), readJson(required("reply"))), exit: 0 };
+  }
   if (command === "pin-brief") {
     const request = readText(required("request"));
     must(isText(request), "brief lens needs the original request");
