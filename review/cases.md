@@ -210,7 +210,16 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
    Inspect the packet before sharing it. It contains the exact artifact, one frozen criterion and routing metadata. A brief-lens request uses criterion `brief` and includes the original request. Other rubric rules, earlier findings, operator notes, identities and prior verdicts remain in the journal. This packet still contains the full draft. Send it through the approved channel yourself. Reissuing an outstanding, current request returns the same packet. Starting a new request after a decision creates a new ID.
 
-2. Have the original reader return their assigned opaque label, the packet's `requestId` and exactly one finding. For instance, on a draft that actually contains the quoted text, a response might be:
+2. The original reader can prepare a reply from the delivered packet alone using Node and `scripts/review.mjs`. They do not need the case directory. Use the latest packet for the requested criterion.
+
+   ```sh
+   (
+     set -C
+     node scripts/review.mjs finding-reply-template --file recheck.json > reader-reply.json
+   )
+   ```
+
+   The command checks the draft against the packet fingerprint and copies the request ID and criterion ID into a blank reply. Only the operator's journal can confirm the request is still current. Keep both IDs, fill in the assigned reader label, status and note, and add a quote for a failure. Return only the completed reply. For a draft containing the quoted total, a reader might return the following finding.
 
    ```json
    {
