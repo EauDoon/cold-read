@@ -79,12 +79,23 @@ test("a withdrawn artifact starts a separate scoped review and two restored case
   assert.equal(f.run(next,"audit").tip,beforeReceipt);
   const unchecked = receipt(f,next,"all","FreshReader",true);
   f.run(next,"receipt",{file:f.put("response",unchecked)});
-  const notes = f.run(next,"assess");
+  const missingPass = [{criterion:"intake",lens:"all",status:"UNCHECKED"}];
+  const notes = f.run(next,"assess",{},2);
+  assert.equal(notes.report.verdict,"PASS WITH NOTES");
+  assert.deepEqual(notes.releaseBlockedByReplacement,missingPass);
+  const status = f.run(next,"status");
+  assert.match(status.next,/replacement/);
+  assert.deepEqual(status.releaseBlockedByReplacement,missingPass);
+  assert.deepEqual(f.run(next,"preview",{},2),notes);
+  assert.doesNotMatch(JSON.stringify(status),/PRIVATE_|FreshReader/);
   close(f,next,notes.reportId,1);
+  assert.equal(f.run(next,"audit").tip,status.tip);
   const [{recordId}] = f.run(next,"records");
   const updated = {...unchecked,findings:unchecked.findings.map((row) => ({...row,status:"PASS"}))};
   f.run(next,"correct",{file:f.put("amend.json",{round:1,artifactId:sha(after),previousId:recordId,target:"receipt",operator:"Operator",reason:"Reader checked",replacement:updated})});
   const report = f.run(next,"assess");
+  assert.equal(report.releaseBlockedByReplacement,undefined);
+  assert.equal(f.run(next,"status").releaseBlockedByReplacement,undefined);
   const released = close(f,next,report.reportId);
   assert.equal(f.run(next,"ledger").replacementOf,prior.tip);
   const proof = workflow.verify(released.tip);
@@ -131,11 +142,15 @@ test("inherits the FULL brief and requires an independent recompute for the sele
     }
     if (createNumber) {
       const tip=f.run(name,"audit").tip;
+      const missingNumber = [{criterion:"total",calculation:"MISSING"}];
+      assert.deepEqual(f.run(name,"status").releaseBlockedByReplacement,missingNumber);
+      assert.deepEqual(f.run(name,"preview",{},2).releaseBlockedByReplacement,missingNumber);
       f.run(name,"assess",{},1);
       assert.equal(f.run(name,"audit").tip,tip);
     }
     f.run(name,"evidence",{file:f.put("computation",{criterion:"total",artifactId:sha(text),executionId:name+"Run",note:"Verified",
       inputs:"Read invoice",method:"Sum inputs",result:"Total checked",matchesArtifact:true})});
+    assert.equal(f.run(name,"status").releaseBlockedByReplacement,undefined);
     return close(f,name,f.run(name,"assess").reportId).tip;
   };
   const initial = approve("old",before,false);

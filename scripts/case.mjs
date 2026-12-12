@@ -191,6 +191,7 @@ function run([command, ...args]) {
       return { reportId: hash(JSON.stringify(report)), report, finalized: Boolean(current(state).report),
         ...(state.withdrawal ? { decision: "withdrawn", withdrawalTip: state.withdrawal.withdrawalTip } : {}),
         ...(status.staleCalculations ? { releaseBlockedByCalculations: status.staleCalculations } : {}),
+        ...(status.releaseBlockedByReplacement ? { releaseBlockedByReplacement: status.releaseBlockedByReplacement } : {}),
         ...(outstanding ? { releaseBlockedByRechecks: outstanding } : {}) };
     }
     case "decision-template":
@@ -219,7 +220,7 @@ try {
   const result = run(process.argv.slice(2));
   console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2));
   if (["assess", "preview"].includes(process.argv[2]) && (result.report?.verdict === "BLOCKED" || result.releaseBlockedByRechecks ||
-    result.releaseBlockedByCalculations || result.decision === "withdrawn")) process.exitCode = 2;
+    result.releaseBlockedByCalculations || result.releaseBlockedByReplacement || result.decision === "withdrawn")) process.exitCode = 2;
 } catch (error) {
   console.error("cold-read case:", error instanceof SyntaxError ? "invalid JSON input" : error.message);
   process.exitCode = 1;
