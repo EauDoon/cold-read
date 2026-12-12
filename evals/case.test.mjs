@@ -37,6 +37,48 @@ function workspace(t, rubric = lite) {
   return { root, dir, file, run, receipt };
 }
 
+test("bound receipts stay with their case version across handoffs, retries and restore", (t) => {
+  const left = workspace(t);
+  const right = workspace(t);
+  const lens = ["--lens", "all"];
+  const template = (ws) => ws.run("template", [...lens, "--bind-case"]);
+  const pin = template(left).caseVersionId;
+  const other = template(right).caseVersionId;
+  assert.equal(pin, left.run("audit").tip);
+  assert.notEqual(pin, other);
+  assert.deepEqual(left.run("handoff", lens), right.run("handoff", lens));
+  assert.equal(template(left).caseVersionId, pin);
+  const legacy = left.receipt("all", "ReaderA");
+  assert.equal(Object.hasOwn(legacy, "caseVersionId"), false);
+  const bound = { ...legacy, caseVersionId: pin };
+  const input = ["--file", left.file("completed", bound)];
+  const before = right.run("audit");
+  assert.match(right.run("receipt", [...input, "--expect-tip", before.tip], 1), /case version/);
+  assert.match(right.run("receipt", ["--file", right.file("legacy", legacy), "--bind-case"], 1), /caseVersionId/);
+  assert.deepEqual(right.run("audit"), before);
+  const accepted = left.run("receipt", [...input, "--bind-case"]);
+  const backup = join(left.root, "backup");
+  const copy = join(left.root, "copy");
+  left.run("backup", ["--file", backup]);
+  left.run("restore", ["--file", backup, "--expect-tip", accepted.tip], 0, copy);
+  assert.equal(left.run("receipt", input, 0, copy).tip, accepted.tip);
+  assert.deepEqual(left.run("inspect", ["--round", "1"]).receipts, [legacy]);
+
+  const change = { round: 1, target: "receipt", previousId: left.run("records")[0].recordId,
+    artifactId: bound.artifactId, operator: "Op", reason: "Transcription error", replacement: bound };
+  bound.findings[0].note = "Checked the source twice.";
+  const correction = (id) => {
+    change.replacement.caseVersionId = id;
+    return ["--file", left.file("correction", change)];
+  };
+  assert.match(left.run("correct", correction(other), 1), /case version/);
+  assert.equal(left.run("audit").tip, accepted.tip);
+  const corrected = left.run("correct", [...correction(pin), "--bind-case"]);
+  assert.equal(left.run("correct", correction(pin)).tip, corrected.tip);
+  assert.match(left.run("correct", correction(other), 1), /case version/);
+  assert.equal(left.run("audit").tip, corrected.tip);
+});
+
 test("ambiguous case options cannot select another journal or record a handoff", (t) => {
   const left = workspace(t, full);
   const right = workspace(t, full);
@@ -186,7 +228,8 @@ test("a date correction requires fresh executions even when the first calculatio
   submit("evidence", calculation(first, "Original"));
   submit("correct", correction(1, calculation(first, "Updated")));
   run("assess", [], 2);
-  const { artifactId } = run("version", ["--artifact", file("revision", "Evidence total 3 on Monday 10 June")]);
+  const { artifactId, tip: revisionTip } = run("version", ["--artifact", file("revision", "Evidence total 3 on Monday 10 June")]);
+  assert.equal(run("template", ["--bind-case", "--lens", "evidence"]).caseVersionId, revisionTip);
   readers(2);
   const tip = run("audit");
   for (const id of ["original", "UPDATED"]) {

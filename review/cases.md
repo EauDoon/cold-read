@@ -32,18 +32,22 @@ Status reports the current draft hash and pending lenses, receipts and computati
 ```sh
 for lens in evidence consistency brief; do
   node scripts/case.mjs handoff --case "$case_dir" --lens "$lens" > "$work/$lens-packet.json" || break
-  node scripts/case.mjs template --case "$case_dir" --lens "$lens" > "$work/$lens-receipt.json" || break
+  node scripts/case.mjs template --case "$case_dir" --lens "$lens" --bind-case > "$work/$lens-receipt.json" || break
 done
 ```
 
 Inspect each packet before handing it to its assigned reader. The handoff command records packet preparation and prints the packet locally. You choose the recipient and deliver it yourself. Reissuing the same handoff during the round prints the packet again. A brief packet contains just the artifact and original request. The other packets contain the artifact, criterion list and one lens. Templates stay with the coordinator. Earlier findings, identities and reports stay out of every packet.
 
+When two cases use the same draft and rubric, `template --bind-case` adds `caseVersionId` to the coordinator's receipt so a mix-up is caught at import. It identifies the journal event that added this draft. Later handoffs and a restored copy of that history share the same ID. A revised draft gets a new one. Keep the ID with the template. It does not identify the reader.
+
+The case CLI checks any supplied ID before saving or retrying a receipt. Adding `--bind-case` at import also rejects missing IDs. Omit the flag for older receipts without an ID. The check leaves the blind packet and stored receipt format unchanged.
+
 When the reviewer returns findings, complete that lens's receipt file. Preserve its fingerprints, round, lens and assigned criterion IDs. Use a different opaque reader ID per lens and per round. Each finding needs a status of PASS, FAIL or UNCHECKED. A FAIL needs a verbatim artifact quote and a note. Include a note for numeric and unchecked findings. Then import each completed receipt.
 
 ```sh
-node scripts/case.mjs receipt --case "$case_dir" --file "$work/evidence-receipt.json"
-node scripts/case.mjs receipt --case "$case_dir" --file "$work/consistency-receipt.json"
-node scripts/case.mjs receipt --case "$case_dir" --file "$work/brief-receipt.json"
+node scripts/case.mjs receipt --case "$case_dir" --file "$work/evidence-receipt.json" --bind-case
+node scripts/case.mjs receipt --case "$case_dir" --file "$work/consistency-receipt.json" --bind-case
+node scripts/case.mjs receipt --case "$case_dir" --file "$work/brief-receipt.json" --bind-case
 ```
 
 An identical receipt or evidence submission can be retried. A conflicting second receipt for a lens or evidence record for the same criterion fails. Use the correction workflow below to amend an error in an open case.
@@ -89,7 +93,7 @@ node scripts/case.mjs inspect --case "$case_dir" --round 1
 node scripts/case.mjs audit --case "$case_dir"
 ```
 
-For example, construct the following JSON from the active evidence row and the verified source. Use the live `recordId` as `previousId`. For a receipt set `target` to `receipt` and use the complete amended receipt with its original lens and reader. A calculation keeps its criterion. The replacement passes the same intake checks as a new record. A genuine error in the draft requires a revised artifact.
+For example, construct the following JSON from the active evidence row and the verified source. Use the live `recordId` as `previousId`. For a receipt set `target` to `receipt` and use the complete amended receipt with its original lens and reader. For a bound receipt, keep `caseVersionId` inside `replacement` and pass `--bind-case` to `correct`. A calculation keeps its criterion. The replacement passes the same intake checks as a new record. A genuine error in the draft requires a revised artifact.
 
 ```json
 {

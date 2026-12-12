@@ -6,17 +6,19 @@ import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore 
 import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
 
 const commands = {
-  init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens"],
+  init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "finding-request": ["lens", "criterion"], "finding-submit": ["file"], "finding-decide": ["file"],
-  upgrade: [], records: [], correct: ["file"], receipt: ["file"], evidence: ["file"], preview: [], assess: [], close: ["file"],
+  upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file"], preview: [], assess: [], close: ["file"],
   withdraw: ["file"], "withdrawal-notice": [], "apply-withdrawal": ["file", "expect-withdrawal"],
   status: [], history: [], inspect: ["round"], ledger: [], audit: [], backup: ["file"], restore: ["file"]
 };
 const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   init --case NEW --rubric FILE [--request FILE]
   version --case DIR --artifact FILE
-  handoff|template --case DIR --lens LENS
-  receipt|evidence|correct|close --case DIR --file FILE
+  handoff --case DIR --lens LENS
+  template --case DIR --lens LENS [--bind-case]
+  receipt|correct --case DIR --file FILE [--bind-case] (bind receipt to this case version)
+  evidence|close --case DIR --file FILE
   finding-request --case DIR --lens LENS --criterion ID
   finding-submit|finding-decide --case DIR --file FILE
   withdraw --case DIR --file DECISION
@@ -34,7 +36,7 @@ function run([command, ...args]) {
   if (!command || command === "--help") return usage;
   requireCase(Object.hasOwn(commands, command), "unknown command; see --help");
   const keys = ["case", ...commands[command], ...(command === "init" ? [] : ["expect-tip"])];
-  const options = Object.fromEntries(keys.map((k) => [k, { type: "string" }]));
+  const options = Object.fromEntries(keys.map((k) => [k, { type: k === "bind-case" ? "boolean" : "string" }]));
   const { values, tokens } = parseArgs({ args, options, tokens: true });
   const seen = new Set();
   for (const token of tokens) {
@@ -63,6 +65,17 @@ function run([command, ...args]) {
   const snapshot = loadCase(dir);
   requireCase(!expected || snapshot.tip === expected, "case tip differs from expected tip");
   const { state } = snapshot;
+  // The event that added the draft stays fixed across dispatches and backup/restore.
+  const versionId = () => snapshot.events.findLast(({ kind }) => kind === "version" || kind === "revise").digest;
+  function checkReceipt(receipt) {
+    const bound = receipt != null && Object.hasOwn(receipt, "caseVersionId");
+    requireCase(!values["bind-case"] || bound, "receipt needs caseVersionId from template --bind-case");
+    if (bound) {
+      requireCase(receipt.caseVersionId === versionId(), "receipt belongs to a different case version");
+      // Keep the journal format, retry comparison and correction IDs unchanged.
+      delete receipt.caseVersionId;
+    }
+  }
   const save = (kind, data) => append(dir, snapshot, kind, data);
   if (needsUpgrade(state)) {
     requireCase(["upgrade", "status", "records", "history", "inspect", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
@@ -127,6 +140,8 @@ function run([command, ...args]) {
       const change = jsonFile("file");
       const v = current(state);
       requireCase(!state.closure, "case is closed");
+      if (change?.target === "receipt") checkReceipt(change.replacement);
+      else requireCase(!values["bind-case"], "--bind-case applies only to receipt corrections");
       if (v.corrections?.at(-1)?.changeId !== hash(JSON.stringify(change))) save("correct", change);
       break;
     }
@@ -139,6 +154,7 @@ function run([command, ...args]) {
       const v = current(state);
       requireCase(!v.report && !state.closure, "round already finalized");
       const output = handoff(state, lens, command === "template");
+      if (values["bind-case"]) output.caseVersionId = versionId();
       if (command === "handoff" && !v.dispatched.includes(lens)) save("dispatch", { lens });
       return output;
     }
@@ -146,6 +162,7 @@ function run([command, ...args]) {
     case "evidence": {
       const data = jsonFile("file");
       const v = current(state);
+      if (command === "receipt") checkReceipt(data);
       const previous = command === "receipt" ? v.receipts : v.evidence;
       if (!previous.some((item) => equal(item, data))) save(command, data);
       break;
