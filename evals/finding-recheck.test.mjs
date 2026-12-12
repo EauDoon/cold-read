@@ -344,6 +344,39 @@ test("finding-preview predicts stale siblings and assessment changes without wri
   assert.deepEqual(c.run("status"), actual);
 });
 
+test("finding retries name the original request after dismissal, reissue and restore", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("retry");
+  const original = c.request("all", "dates");
+  const other = c.request("all", "total");
+  const finding = {criterion:"dates", status:"FAIL", quote:"Thursday", note:"PRIVATE_CALENDAR"};
+  const send = (target, request) => target.reply(request, "PrivateOriginalall", finding);
+  function verify(target, result, request, recorded, phase) {
+    const {findingResult, ...status} = result;
+    assert.deepEqual(findingResult, {requestId:request.requestId, recorded, phase});
+    assert.deepEqual(status, target.run("status"));
+  }
+  verify(c, send(c, original), original, true, "awaiting-operator");
+  verify(c, send(c, original), original, false, "awaiting-operator");
+  c.reply(other, "PrivateOriginalall", {criterion:"total", status:"FAIL", quote:"12 USD", note:"Check total"});
+  verify(c, c.decide(other, "accept"), other, true, "accepted");
+  verify(c, send(c, original), original, false, "stale");
+  verify(c, c.decide(original, "dismiss"), original, true, "dismissed");
+  const current = c.request("all", "dates");
+  const backup = join(ctx.root, "retry.json");
+  const tip = c.run("backup", ["--file", backup]).tip;
+  const restored = ctx.access(join(ctx.root, "retry-restored"));
+  restored.run("restore", ["--file", backup, "--expect-tip", tip]);
+  const before = restored.run("audit");
+  verify(restored, send(restored, original), original, false, "dismissed");
+  verify(restored, restored.decide(original, "dismiss"), original, false, "dismissed");
+  verify(restored, restored.decide(other, "accept"), other, false, "accepted");
+  restored.reply(original, "PrivateOriginalall", {...finding, note:"Different finding"}, 1);
+  assert.deepEqual(restored.run("audit"), before);
+  assert.equal(restored.run("status").pendingRechecks[0].phase, "awaiting-reader");
+  verify(restored, send(restored, current), current, true, "awaiting-operator");
+});
+
 test("stale pending rechecks cannot overwrite a newer receipt revision", (t) => {
   const ctx = sandbox(t);
   const c = ctx.open("stale");
