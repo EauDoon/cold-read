@@ -183,7 +183,7 @@ function priorRunHistory(prior, numericIds, disputes) {
 
 // Case journals track executions separately. Their report bytes must stay stable on replay.
 export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior, request },
-  priorRecomputes = [], { journal = false } = {}) {
+  priorRecomputes = [], { journal = false, legacyBrief = false } = {}) {
   const { rubric, rubricId } = checkedFreeze(frozen);
   must(Array.isArray(receipts) && Array.isArray(numericEvidence), "receipts and numericEvidence must be arrays");
   const usesBrief = rubric.lenses.includes("brief");
@@ -192,6 +192,9 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   const briefId = usesBrief ? expected.get("brief").briefId : null;
   const artifactId = hash(artifact);
   const numericIds = new Set(rubric.criteria.filter((c) => c.numeric).map((c) => c.id));
+  // The brief lens receives only the request and draft, never the rubric.
+  const briefIds = legacyBrief ? numericIds : new Set();
+  const numericFor = (lens) => lens === "brief" ? briefIds : numericIds;
   const disputes = new Map();
   const resolvedCalculations = [];
   let history;
@@ -235,7 +238,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
       must(expected.has(item?.lens), "unexpected receipt lens");
       const previous = seen.get(item.lens);
       must(!seen.has(item.lens), "duplicate receipt lens" + (previous ? " with receipt " + previous : ""));
-      const checked = receipt(item, expected.get(item.lens), artifact, numericIds);
+      const checked = receipt(item, expected.get(item.lens), artifact, numericFor(item.lens));
       const readerKey = checked.reader.toLowerCase();
       const earlier = readers.get(readerKey);
       must(!readers.has(readerKey) && !priorIds.has(readerKey),
@@ -280,7 +283,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
     closed.set(evidence.criterion, row);
   }
   for (const criterion of numericIds) if (!closed.has(criterion)) unchecked.push({ criterion, note: missingRecompute });
-  const numericUnchecked = unchecked.some((f) => numericIds.has(f.criterion) || (!f.criterion && f.lens !== "brief"));
+  const numericUnchecked = unchecked.some((f) => numericFor(f.lens).has(f.criterion) || (!f.criterion && f.lens !== "brief"));
   const order = (a, b) => json(a) < json(b) ? -1 : json(a) > json(b) ? 1 : 0;
   let regression = null;
   let unresolvedPrior = [];

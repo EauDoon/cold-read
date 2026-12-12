@@ -6,6 +6,7 @@ import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, rmSync, symlink
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { append, openCase } from "../scripts/case-store.mjs";
 
 const cli = fileURLToPath(new URL("../scripts/case.mjs", import.meta.url));
 const full = JSON.parse(readFileSync(new URL("../review/rubric.json", import.meta.url)));
@@ -64,6 +65,37 @@ function checkCorrectionAfterRestore({ root, run, file }, input, tip) {
   assert.deepEqual(run("records", [], 0, copy), records);
   assert.deepEqual(run("audit", [], 0, copy), before);
 }
+
+test("a numeric criterion named brief does not block an independent brief note after restore", (t) => {
+  const criteria = [{ ...lite.criteria[0], id: "brief", numeric: true }, ...lite.criteria.slice(1)];
+  const { root, run, receipt, file } = workspace(t, { tier: "FULL", paidArithmetic: true, lenses: ["evidence", "brief"], criteria });
+  for (const lens of ["evidence", "brief"]) {
+    run("handoff", ["--lens", lens]);
+    const item = receipt(lens, lens);
+    if (lens === "brief") item.findings[0].status = "UNCHECKED";
+    run("receipt", ["--file", file(lens + ".json", item)]);
+  }
+  const form = run("evidence-template", ["--criterion", "brief"]);
+  const evidence = { ...form, executionId: "Sum1", inputs: "2 and 1", method: "sum", result: "3",
+    matchesArtifact: true, note: "Added line items" };
+  run("evidence", ["--file", file("numbers", evidence), "--bind-case"]);
+  const report = run("assess");
+  assert.equal(report.report.verdict, "PASS WITH NOTES");
+  const backup = join(root, "backup");
+  const copy = join(root, "copy");
+  const { tip } = run("backup", ["--file", backup]);
+  run("restore", ["--file", backup, "--expect-tip", tip], 0, copy);
+  assert.deepEqual(run("preview", [], 0, copy), report);
+
+  // Replay the same inputs with the original, artifact-only version event.
+  const legacy = join(root, "legacy");
+  const { events } = JSON.parse(readFileSync(backup, "utf8"));
+  const snapshot = openCase(legacy, events[0].data);
+  for (const { kind, data } of events.slice(1)) {
+    append(legacy, snapshot, kind, kind === "version" ? { artifact: data.artifact } : data);
+  }
+  assert.equal(run("preview", [], 2, legacy).report.verdict, "BLOCKED");
+});
 
 test("bound receipts stay with their case version across handoffs, retries and restore", (t) => {
   const left = workspace(t);

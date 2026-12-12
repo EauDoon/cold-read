@@ -109,6 +109,10 @@ export function needsUpgrade(state) {
   return !state.closure && v?.round === 2 && !v.trackRecomputes && disputedInFirstRound(state).length > 0;
 }
 
+export function hasNumericBrief(rubric) {
+  return rubric.lenses.includes("brief") && rubric.criteria.some((c) => c.numeric && c.id === "brief");
+}
+
 function assessment(state, version, receipts, numericEvidence) {
   const previous = version.round === 2 ? state.versions[0] : null;
   const carried = version.trackRecomputes ? disputedInFirstRound(state) : [];
@@ -119,7 +123,7 @@ function assessment(state, version, receipts, numericEvidence) {
   const report = assess({
     frozen: state.frozen, round: version.round, artifact: version.artifact,
     request: state.request, receipts, numericEvidence: checks, prior
-  }, carried, { journal: true });
+  }, carried, { journal: true, legacyBrief: !version.separateBrief });
   const mismatches = numericEvidence.filter((item) => !item.matchesArtifact);
   if (mismatches.length) {
     report.verdict = "BLOCKED";
@@ -294,7 +298,7 @@ export function transition(state, kind, data, eventId, previous) {
   }
   requireCase(state && !state.closure, "case is missing or closed");
   if (kind === "version" || kind === "revise") {
-    fields(data, ["artifact"]);
+    fields(data, ["artifact"], ["separateBrief"]);
     requireCase(nonblank(data.artifact), "artifact must be nonblank text");
     if (state.replacement) {
       requireCase(hash(data.artifact) !== state.replacement.artifactId, "replacement requires changed artifact bytes");
@@ -304,6 +308,11 @@ export function transition(state, kind, data, eventId, previous) {
     }
     const round = state.versions.length + 1;
     const version = { round, artifact: data.artifact, artifactId: hash(data.artifact), dispatched: [], receipts: [], evidence: [], report: null };
+    // Older versions used the rubric's numeric flag for the brief lens. Replay their exact reports.
+    if (Object.hasOwn(data, "separateBrief")) {
+      requireCase(data.separateBrief === true && hasNumericBrief(state.frozen.rubric), "unexpected brief lens marker");
+      version.separateBrief = true;
+    }
     if (kind === "revise") {
       requireCase(round === 2, "only round two is a revision");
       version.trackRecomputes = true;

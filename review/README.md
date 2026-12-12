@@ -40,6 +40,8 @@ In `cold-read.inputs/v1`, `artifactId` is SHA-256 of the draft's UTF-8 bytes, in
 
 ## Retain the original brief
 
+A rubric criterion named `brief` and the brief reader’s overall finding are separate checks. If that criterion is numeric, the rubric readers still need calculation notes and paid arithmetic still needs an operator recompute. An unchecked overall brief adds a note when every other check passes.
+
 For a review with a brief lens, record the request as soon as the coordinator accepts it. Run the following command before the draft exists and keep its `briefId` in the review log. It is SHA-256 of the exact UTF-8 request, including the byte-order mark, line endings and final newline when present.
 
 ```bash
