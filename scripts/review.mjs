@@ -345,8 +345,8 @@ export function parseInputJson(text) { return JSON.parse(text.replace(/^\uFEFF/,
 function readJson(path) { return parseInputJson(readText(path)); }
 const usage = `Usage:
   node scripts/review.mjs freeze --rubric rubric.json
-  node scripts/review.mjs finding-reply-template --file recheck.json
-  node scripts/review.mjs check-finding-reply --file recheck.json --reply reader-reply.json
+  node scripts/review.mjs finding-reply-template --file recheck.json [--expect-request REQUEST_ID]
+  node scripts/review.mjs check-finding-reply --file recheck.json --reply reader-reply.json [--expect-request REQUEST_ID]
   node scripts/review.mjs pin-brief --request request.txt
   node scripts/review.mjs pin-inputs --frozen frozen.json --artifact draft.md
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
@@ -362,8 +362,8 @@ export function cli(argv) {
   if (!command || command === "--help" || command === "-h") return { help: usage, exit: 0 };
   const commandOptions = {
     freeze: ["rubric"],
-    "finding-reply-template": ["file"],
-    "check-finding-reply": ["file", "reply"],
+    "finding-reply-template": ["file", "expect-request"],
+    "check-finding-reply": ["file", "reply", "expect-request"],
     "pin-brief": ["request"],
     "pin-inputs": ["frozen", "artifact"],
     packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
@@ -386,9 +386,16 @@ export function cli(argv) {
     return values[key];
   };
   if (command === "freeze") return { output: freeze(readJson(required("rubric"))), exit: 0 };
-  if (command === "finding-reply-template") return { output: findingReplyTemplate(readJson(required("file"))), exit: 0 };
-  if (command === "check-finding-reply") {
-    return { output: checkFindingReply(readJson(required("file")), readJson(required("reply"))), exit: 0 };
+  if (command === "finding-reply-template" || command === "check-finding-reply") {
+    const packet = readJson(required("file"));
+    const expected = values["expect-request"];
+    if (expected !== undefined) {
+      must(digest.test(expected), "--expect-request needs one lowercase SHA-256 digest");
+      must(packet?.requestId === expected, "finding packet differs from the expected request ID");
+    }
+    const output = command === "finding-reply-template"
+      ? findingReplyTemplate(packet) : checkFindingReply(packet, readJson(required("reply")));
+    return { output, exit: 0 };
   }
   if (command === "pin-brief") {
     const request = readText(required("request"));
