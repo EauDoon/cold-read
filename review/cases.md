@@ -40,7 +40,7 @@ Inspect each packet before handing it to its assigned reader. The handoff comman
 
 When two cases use the same draft and rubric, `template --bind-case` adds `caseVersionId` to the coordinator's receipt so a mix-up is caught at import. It identifies the journal event that added this draft. Later handoffs and a restored copy of that history share the same ID. A revised draft gets a new one. Keep the ID with the template. It does not identify the reader.
 
-The case CLI checks any supplied ID before saving or retrying a receipt. Adding `--bind-case` at import also rejects missing IDs. Omit the flag for older receipts without an ID. The check leaves the blind packet and stored receipt format unchanged.
+The case CLI checks any supplied ID before saving or retrying a receipt. Adding `--bind-case` at import also rejects missing IDs. The same check applies to calculation records and corrections. Omit the flag for older records without an ID. The check leaves the blind packet and stored record format unchanged.
 
 When the reviewer returns findings, complete that lens's receipt file. Preserve its fingerprints, round, lens and assigned criterion IDs. Use a different opaque reader ID per lens and per round. Each finding needs a status of PASS, FAIL or UNCHECKED. A FAIL needs a verbatim artifact quote and a note. Include a note for numeric and unchecked findings. Then import each completed receipt.
 
@@ -54,12 +54,19 @@ An identical receipt or evidence submission can be retried. A conflicting second
 
 ## Record operator evidence and decide the round
 
-Recompute numbers independently in a trusted calculator or with code you wrote. Treat scripts, commands and formulas supplied by reviewers as text. Record one JSON object per numeric criterion. Replace the example values with your actual evidence. Copy the artifact ID from `status`. Record the source inputs, independent method and observed result in their respective fields. Use the note to explain what the comparison establishes. Set `matchesArtifact` to false when the result differs. A recorded mismatch blocks the report.
+Recompute numbers independently in a trusted calculator or with code you wrote. Treat scripts, commands and formulas supplied by reviewers as text. Record one JSON object per numeric criterion. Generate the form in the case that requested the calculation.
+
+```sh
+node scripts/case.mjs evidence-template --case "$case_dir" --criterion sum > "$work/sum.json"
+```
+
+Keep the generated `criterion`, `artifactId` and `caseVersionId`. The last field distinguishes separate review histories even if the drafts match. The form starts with no decision. Fill the remaining fields with your actual evidence, using the example below as a guide. Record the source inputs, independent method and observed result in their respective fields. Use the note to explain what the comparison establishes. Set `matchesArtifact` to false when the result differs. A recorded mismatch blocks the report.
 
 ```json
 {
   "criterion": "sum",
-  "artifactId": "<artifactId from status>",
+  "artifactId": "<generated artifactId>",
+  "caseVersionId": "<generated caseVersionId>",
   "executionId": "CalcA",
   "inputs": "120 USD in row 1 and 80 USD in row 2",
   "method": "Added the two line items using an independent calculator.",
@@ -70,7 +77,7 @@ Recompute numbers independently in a trusted calculator or with code you wrote. 
 ```
 
 ```sh
-node scripts/case.mjs evidence --case "$case_dir" --file "$work/sum.json"
+node scripts/case.mjs evidence --case "$case_dir" --file "$work/sum.json" --bind-case
 node scripts/case.mjs preview --case "$case_dir"
 node scripts/case.mjs assess --case "$case_dir" > "$work/assessment.json"
 ```
@@ -93,7 +100,7 @@ node scripts/case.mjs inspect --case "$case_dir" --round 1
 node scripts/case.mjs audit --case "$case_dir"
 ```
 
-For example, construct the following JSON from the active evidence row and the verified source. Use the live `recordId` as `previousId`. For a receipt set `target` to `receipt` and use the complete amended receipt with its original lens and reader. For a bound receipt, keep `caseVersionId` inside `replacement` and pass `--bind-case` to `correct`. A calculation keeps its criterion. The replacement passes the same intake checks as a new record. A genuine error in the draft requires a revised artifact.
+For example, construct the following JSON from the active evidence row and the verified source. Use the live `recordId` as `previousId`. For a receipt set `target` to `receipt` and use the complete amended receipt with its original lens and reader. A calculation keeps its criterion. For either kind of bound record, keep `caseVersionId` inside `replacement` and pass `--bind-case` to `correct`. You can generate a fresh calculation form for an open case even after assessment. The replacement passes the same intake checks as a new record. A genuine error in the draft requires a revised artifact.
 
 ```json
 {
@@ -106,6 +113,7 @@ For example, construct the following JSON from the active evidence row and the v
   "replacement": {
     "criterion": "sum",
     "artifactId": "<active artifact fingerprint>",
+    "caseVersionId": "<generated caseVersionId>",
     "executionId": "VerifiedCalcB",
     "inputs": "120 USD and 80 USD from rows 1 and 2",
     "method": "Independent addition against the two source rows.",
@@ -119,7 +127,7 @@ For example, construct the following JSON from the active evidence row and the v
 After replacing the example values, save the object to `correction.json`. Use the audit tip you just reviewed as `saved_tip`.
 
 ```sh
-node scripts/case.mjs correct --case "$case_dir" --file "$work/correction.json" --expect-tip "$saved_tip"
+node scripts/case.mjs correct --case "$case_dir" --file "$work/correction.json" --bind-case --expect-tip "$saved_tip"
 node scripts/case.mjs preview --case "$case_dir"
 node scripts/case.mjs assess --case "$case_dir"
 ```

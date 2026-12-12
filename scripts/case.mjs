@@ -7,8 +7,9 @@ import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handof
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
+  "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion"], "finding-submit": ["file"], "finding-decide": ["file"],
-  upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file"], preview: [], assess: [], close: ["file"],
+  upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [], close: ["file"],
   withdraw: ["file"], "withdrawal-notice": [], "apply-withdrawal": ["file", "expect-withdrawal"],
   status: [], history: [], inspect: ["round"], ledger: [], audit: [], backup: ["file"], restore: ["file"]
 };
@@ -17,8 +18,9 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   version --case DIR --artifact FILE
   handoff --case DIR --lens LENS
   template --case DIR --lens LENS [--bind-case]
-  receipt|correct --case DIR --file FILE [--bind-case] (bind receipt to this case version)
-  evidence|close --case DIR --file FILE
+  evidence-template --case DIR --criterion ID
+  receipt|evidence|correct --case DIR --file FILE [--bind-case] (require a case version ID)
+  close --case DIR --file FILE
   finding-request --case DIR --lens LENS --criterion ID
   finding-submit|finding-decide --case DIR --file FILE
   withdraw --case DIR --file DECISION
@@ -67,13 +69,14 @@ function run([command, ...args]) {
   const { state } = snapshot;
   // The event that added the draft stays fixed across dispatches and backup/restore.
   const versionId = () => snapshot.events.findLast(({ kind }) => kind === "version" || kind === "revise").digest;
-  function checkReceipt(receipt) {
-    const bound = receipt != null && Object.hasOwn(receipt, "caseVersionId");
-    requireCase(!values["bind-case"] || bound, "receipt needs caseVersionId from template --bind-case");
+  function checkBinding(record, kind) {
+    const bound = record != null && Object.hasOwn(record, "caseVersionId");
+    const source = kind === "evidence" ? "evidence-template" : "template --bind-case";
+    requireCase(!values["bind-case"] || bound, kind + " needs caseVersionId from " + source);
     if (bound) {
-      requireCase(receipt.caseVersionId === versionId(), "receipt belongs to a different case version");
+      requireCase(record.caseVersionId === versionId(), kind + " belongs to a different case version");
       // Keep the journal format, retry comparison and correction IDs unchanged.
-      delete receipt.caseVersionId;
+      delete record.caseVersionId;
     }
   }
   const save = (kind, data) => append(dir, snapshot, kind, data);
@@ -140,8 +143,7 @@ function run([command, ...args]) {
       const change = jsonFile("file");
       const v = current(state);
       requireCase(!state.closure, "case is closed");
-      if (change?.target === "receipt") checkReceipt(change.replacement);
-      else requireCase(!values["bind-case"], "--bind-case applies only to receipt corrections");
+      if (change?.target === "receipt" || change?.target === "evidence") checkBinding(change.replacement, change.target);
       if (v.corrections?.at(-1)?.changeId !== hash(JSON.stringify(change))) save("correct", change);
       break;
     }
@@ -158,11 +160,19 @@ function run([command, ...args]) {
       if (command === "handoff" && !v.dispatched.includes(lens)) save("dispatch", { lens });
       return output;
     }
+    case "evidence-template": {
+      const criterion = required("criterion");
+      const v = current(state);
+      requireCase(!state.closure, "case is closed");
+      requireCase(state.frozen.rubric.criteria.some((c) => c.id === criterion && c.numeric), "choose a numeric criterion");
+      return { criterion, artifactId: v.artifactId, caseVersionId: versionId(), executionId: "",
+        inputs: "", method: "", result: "", matchesArtifact: null, note: "" };
+    }
     case "receipt":
     case "evidence": {
       const data = jsonFile("file");
       const v = current(state);
-      if (command === "receipt") checkReceipt(data);
+      checkBinding(data, command);
       const previous = command === "receipt" ? v.receipts : v.evidence;
       if (!previous.some((item) => equal(item, data))) save(command, data);
       break;
