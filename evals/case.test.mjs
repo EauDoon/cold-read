@@ -79,6 +79,47 @@ test("bound receipts stay with their case version across handoffs, retries and r
   assert.equal(left.run("audit").tip, corrected.tip);
 });
 
+test("calculation templates bind evidence and corrections to one case version", (t) => {
+  const left = workspace(t, full);
+  const right = workspace(t, full);
+  const args = ["--criterion", "sum"];
+  const version = left.run("audit");
+  const other = right.run("audit");
+  const form = left.run("evidence-template", args);
+  assert.equal(form.caseVersionId, version.tip);
+  assert.equal(form.artifactId, right.run("status").artifactId);
+  assert.equal(form.criterion, "sum");
+  assert.equal(form.matchesArtifact, null);
+  for (const id of ["due", "unknown"]) {
+    assert.match(left.run("evidence-template", ["--criterion", id], 1), /numeric criterion/);
+  }
+  left.run("evidence", ["--file", left.file("blank", form)], 1);
+  assert.deepEqual(left.run("audit"), version);
+  const record = { ...form, executionId: "RunA", inputs: "1 and 2", method: "addition",
+    result: "3", matchesArtifact: true, note: "Confirmed the total" };
+  const input = ["--file", left.file("completed", record)];
+  assert.match(right.run("evidence", [...input, "--expect-tip", other.tip], 1), /case version/);
+  const { caseVersionId, ...legacy } = record;
+  const plain = ["--file", right.file("legacy", legacy)];
+  assert.match(right.run("evidence", [...plain, "--bind-case"], 1), /caseVersionId/);
+  assert.deepEqual(right.run("audit"), other);
+  right.run("evidence", plain);
+  const accepted = left.run("evidence", [...input, "--bind-case"]);
+  assert.equal(left.run("evidence", input).tip, accepted.tip);
+  assert.deepEqual(left.run("inspect", ["--round", "1"]).evidence, [legacy]);
+  const change = { round: 1, target: "evidence", previousId: left.run("records")[0].recordId,
+    artifactId: form.artifactId, operator: "Op", reason: "Correct the recorded inputs" };
+  const correction = (pin) => ["--file", left.file("change", { ...change,
+    replacement: { ...record, inputs: "2 and 1", caseVersionId: pin } })];
+  assert.match(left.run("correct", correction(other.tip), 1), /case version/);
+  assert.match(left.run("correct", [...correction(undefined), "--bind-case"], 1), /caseVersionId/);
+  assert.equal(left.run("audit").tip, accepted.tip);
+  const corrected = left.run("correct", [...correction(caseVersionId), "--bind-case"]);
+  assert.equal(left.run("correct", correction(caseVersionId)).tip, corrected.tip);
+  assert.match(left.run("correct", correction(other.tip), 1), /case version/);
+  assert.equal(left.run("audit").tip, corrected.tip);
+});
+
 test("ambiguous case options cannot select another journal or record a handoff", (t) => {
   const left = workspace(t, full);
   const right = workspace(t, full);
@@ -230,6 +271,7 @@ test("a date correction requires fresh executions even when the first calculatio
   run("assess", [], 2);
   const { artifactId, tip: revisionTip } = run("version", ["--artifact", file("revision", "Evidence total 3 on Monday 10 June")]);
   assert.equal(run("template", ["--bind-case", "--lens", "evidence"]).caseVersionId, revisionTip);
+  assert.equal(run("evidence-template", ["--criterion", "sum"]).caseVersionId, revisionTip);
   readers(2);
   const tip = run("audit");
   for (const id of ["original", "UPDATED"]) {
