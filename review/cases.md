@@ -4,6 +4,8 @@ A case keeps a frozen rubric, artifact versions, handoff records, receipts, nume
 
 Run these commands from the repository checkout using Node 18 or newer on a POSIX filesystem with hard links and directory sync. Choose a private, durable parent directory outside the checkout. Case directories and backups contain the original material in plain text. Keep packets, receipts and backups beside the case, outside its journal directory.
 
+Supply each option once per command. If a saved command already includes `--case`, `--artifact` or `--expect-tip`, replace the existing value when you change it. A repeated option exits 1 before the command opens a case or writes a record, even when both values match.
+
 ## Open a case before drafting
 
 For this example, the included FULL rubric has three lenses (evidence, consistency and brief) and a paid numeric criterion named `sum`. Put the exact original request in `request.txt` inside the private directory. In your own review, write the three to six criteria before you draft.
