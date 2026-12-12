@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -165,6 +165,44 @@ test("brief-only disclosure, confirmation, dismissal and sealing preserve finali
   held.reply(outstanding,"FreshReader",{criterion:"total",status:"PASS",note:"fresh"},1);
   held.decide(outstanding,"dismiss",1);
   assert.deepEqual(held.run("audit"), heldTip);
+});
+
+test("a reader prepares a finding reply from the delivered packet alone", (t) => {
+  const ctx = sandbox(t);
+  const standalone = join(ctx.root, "review.mjs");
+  copyFileSync(fileURLToPath(new URL("../scripts/review.mjs", import.meta.url)), standalone);
+  const form = (packet, code = 0) => {
+    const file = ctx.file("request.json", "\ufeff" + JSON.stringify(packet));
+    const result = spawnSync(process.execPath, [standalone, "finding-reply-template", "--file", file],
+      {encoding:"utf8", cwd:ctx.root, timeout:20000});
+    assert.ifError(result.error);
+    assert.equal(result.status, code, result.stderr);
+    if (code) return assert.equal(result.stdout, "");
+    return JSON.parse(result.stdout);
+  };
+
+  const c = ctx.open("reader", true);
+  for (const [lens, criterion] of [["brief", "brief"], ["evidence", "total"]]) {
+    const earlier = c.request(lens, criterion);
+    c.decide(earlier, "dismiss");
+    const packet = c.request(lens, criterion);
+    const before = c.run("audit");
+    const blank = form(packet);
+    assert.deepEqual(blank, {requestId:packet.requestId, reader:"", finding:{criterion, status:null, note:""}});
+    assert.notEqual(blank.requestId, earlier.requestId);
+    form({...packet, artifact:"A different version."}, 1);
+    form({...packet, requestId:""}, 1);
+    form({...packet, criterion:{}}, 1);
+    if (lens === "brief") form({...packet, request:""}, 1);
+    c.submit("finding-submit", blank, 1);
+    assert.deepEqual(c.run("audit"), before);
+
+    blank.reader = "PrivateOriginal" + lens;
+    Object.assign(blank.finding, {status:"PASS", note:"PRIVATE_ORIGINAL_NOTE"});
+    c.submit("finding-submit", blank);
+    c.decide(packet, "accept");
+  }
+  assert.deepEqual(c.run("preview"), c.initial);
 });
 
 test("a finding decision follows the reviewed reply across restores of the same request", (t) => {

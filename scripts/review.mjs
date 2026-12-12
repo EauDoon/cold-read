@@ -82,6 +82,24 @@ export function template(frozen, artifact, round, lens, request) {
   };
 }
 
+function findingReplyTemplate(packet) {
+  record(packet, "finding request", ["format", "requestId", "artifactId", "artifact", "round", "lens", "criterion"], ["request"]);
+  const { format, requestId, artifactId, artifact, round, lens, criterion, request } = packet;
+  must(format === "cold-read.finding-request/1" && typeof requestId === "string" && digest.test(requestId),
+    "use the finding request from the operator");
+  must(isText(artifact) && hash(artifact) === artifactId, "draft differs from the finding request");
+  must(lenses.includes(lens) && (round === 1 || (round === 2 && lens !== "all")), "invalid finding lens or round");
+  if (lens === "brief") {
+    record(criterion, "brief criterion", ["id"]);
+    must(criterion.id === "brief" && isText(request), "brief finding needs the original request");
+  } else {
+    record(criterion, "finding criterion", ["id", "rule", "numeric"]);
+    must(request === undefined && typeof criterion.id === "string" && id.test(criterion.id) &&
+      isText(criterion.rule) && typeof criterion.numeric === "boolean", "invalid finding criterion");
+  }
+  return { requestId, reader: "", finding: { criterion: criterion.id, status: null, note: "" } };
+}
+
 function receipt(item, expected, artifact, numericIds) {
   record(item, "receipt", ["rubricId", "artifactId", "round", "lens", "reader", "findings", ...(expected.lens === "brief" ? ["briefId"] : [])]);
   for (const k of ["rubricId", "artifactId", "round", "lens", "briefId"]) {
@@ -286,6 +304,7 @@ export function parseInputJson(text) { return JSON.parse(text.replace(/^\uFEFF/,
 function readJson(path) { return parseInputJson(readText(path)); }
 const usage = `Usage:
   node scripts/review.mjs freeze --rubric rubric.json
+  node scripts/review.mjs finding-reply-template --file recheck.json
   node scripts/review.mjs pin-brief --request request.txt
   node scripts/review.mjs pin-inputs --frozen frozen.json --artifact draft.md
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
@@ -301,6 +320,7 @@ export function cli(argv) {
   if (!command || command === "--help" || command === "-h") return { help: usage, exit: 0 };
   const commandOptions = {
     freeze: ["rubric"],
+    "finding-reply-template": ["file"],
     "pin-brief": ["request"],
     "pin-inputs": ["frozen", "artifact"],
     packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
@@ -323,6 +343,7 @@ export function cli(argv) {
     return values[key];
   };
   if (command === "freeze") return { output: freeze(readJson(required("rubric"))), exit: 0 };
+  if (command === "finding-reply-template") return { output: findingReplyTemplate(readJson(required("file"))), exit: 0 };
   if (command === "pin-brief") {
     const request = readText(required("request"));
     must(isText(request), "brief lens needs the original request");
