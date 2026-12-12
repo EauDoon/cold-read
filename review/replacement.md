@@ -35,6 +35,10 @@ Continue with the [case workflow](cases.md), starting with `version --case "$new
 
 Use fresh reader labels across the predecessor's full review history. Request fresh findings through the operator's normal channel. For each selected criterion, every assigned non-brief lens must report PASS. A selected numeric criterion also needs a matching independent recompute for the corrected artifact. Resolve any failed or unchecked finding through ordinary case review or close on hold. The operator still makes the release decision. Independently retain the new release tip.
 
+Run `node scripts/case.mjs status --case "$new_case"` to see which checks still prevent release. The `releaseBlockedByReplacement` list identifies each affected criterion and lens with its current finding or `MISSING`. For a numeric check, `calculation` shows `MISSING` or `MISMATCH`.
+
+While this list is present, `preview` and `assess` return exit 2 with the list alongside the report, even for PASS WITH NOTES. Acknowledging notes cannot substitute for a required PASS. Missing mandatory inputs still prevent assessment with exit 1. Complete the outstanding checks, reassess after any correction, and review the new status before preparing a release decision.
+
 ## Verify and recover
 
 ```sh

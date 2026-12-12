@@ -46,17 +46,20 @@ function missingReplacementNumbers(state, v) {
     !v.evidence.some((e) => e.criterion === criterion)).map((c) => c.criterion) ?? [];
 }
 
-function checkReplacementFindings(state, v) {
-  for (const { criterion } of state.replacement.changes) {
+function replacementBlockers(state, v) {
+  const blockers = [];
+  for (const { criterion } of state.replacement?.changes ?? []) {
     for (const lens of state.frozen.rubric.lenses.filter((l) => l !== "brief")) {
       const receipt = v.receipts.find((r) => r.lens === lens);
-      requireCase(receipt?.findings.some((f) => f.criterion === criterion && f.status === "PASS"), "every assigned lens must pass each replacement criterion");
+      const status = receipt?.findings.find((f) => f.criterion === criterion)?.status ?? "MISSING";
+      if (status !== "PASS") blockers.push({ criterion, lens, status });
     }
     if (state.frozen.rubric.criteria.find((c) => c.id === criterion).numeric) {
-      requireCase(v.evidence.some((e) => e.criterion === criterion && e.artifactId === v.artifactId && e.matchesArtifact),
-        "replacement numeric criterion needs a matching recompute");
+      const evidence = v.evidence.find((e) => e.criterion === criterion && e.artifactId === v.artifactId);
+      if (!evidence?.matchesArtifact) blockers.push({ criterion, calculation: evidence ? "MISMATCH" : "MISSING" });
     }
   }
+  return blockers;
 }
 
 export function current(state) {
@@ -335,7 +338,9 @@ export function transition(state, kind, data, eventId, previous) {
     requireCase(typeof data.operator === "string" && id.test(data.operator) && nonblank(data.reason), "closure needs operator ID and reason");
     requireCase(typeof data.acknowledgeNotes === "boolean" && ["release", "hold"].includes(data.decision), "invalid close decision");
     if (data.decision === "release") {
-      if (state.replacement) checkReplacementFindings(state, v);
+      const [blocked] = replacementBlockers(state, v);
+      requireCase(!blocked, blocked?.lens ? "every assigned lens must pass each replacement criterion"
+        : "replacement numeric criterion needs a matching recompute");
       requireCase(!pending(v).length, "release requires a decision on each outstanding recheck");
       requireCase(v.report.verdict !== "BLOCKED" && v.receipts.length === state.frozen.rubric.lenses.length, "release requires every receipt and a non-blocking assessment");
       requireCase(v.report.verdict === "CLEAN" || data.acknowledgeNotes, "operator must acknowledge open notes");
@@ -394,6 +399,7 @@ export function summary(state) {
   const pendingEvidence = state.frozen.rubric.criteria.filter((c) => c.numeric &&
     (stale.includes(c.id) || !v?.evidence.some((e) => e.criterion === c.id))).map((c) => c.id);
   const migrationRequired = needsUpgrade(state);
+  const replacement = v && !state.closure ? replacementBlockers(state, v) : [];
   const pendingRechecks = pending(v).map((r) => ({ requestId: r.requestId, lens: r.lens, criterion: r.criterion,
     phase: r.reply ? "awaiting-operator" : "awaiting-reader",
     stale: activeRecordId(v, "receipt", activeReceipt(v, r.lens)) !== r.previousId }));
@@ -405,7 +411,9 @@ export function summary(state) {
   else if (pendingRechecks.length) next = "resolve outstanding finding rechecks";
   else if (v?.report) {
     const revisable = v.round === 1 && state.frozen.rubric.tier === "FULL" && (v.report.failures.length || v.evidence.some((e) => !e.matchesArtifact)) && !pendingReceipt.length;
-    next = revisable ? "revise the artifact or close the case on hold" : "record the operator closure";
+    if (revisable) next = "revise the artifact or close the case on hold";
+    else if (replacement.length) next = "resolve the outstanding replacement checks or close on hold";
+    else next = "record the operator closure";
   } else if (v) {
     if (pendingDispatch.length) next = "prepare the remaining lens handoffs";
     else if (pendingReceipt.length) next = "import the remaining receipts";
@@ -414,6 +422,7 @@ export function summary(state) {
     else next = "assess the round";
   }
   return { ...(stale.length ? { staleCalculations: stale } : {}),
+    ...(replacement.length ? { releaseBlockedByReplacement: replacement } : {}),
     ...(state.replacement ? { replacementOf: state.replacement.withdrawalTip } : {}), ...(migrationRequired ? { migrationRequired } : {}), ...(v?.rechecks ? { pendingRechecks } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
     reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: effectiveDecision(state), next };
 }

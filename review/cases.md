@@ -82,7 +82,7 @@ node scripts/case.mjs preview --case "$case_dir"
 node scripts/case.mjs assess --case "$case_dir" > "$work/assessment.json"
 ```
 
-Preview can be rerun while work is pending. Assessment finalizes the round when all receipts and required paid numeric evidence are present. Both return exit 2 for a valid BLOCKED report and exit 1 for invalid input or an unmet command precondition. Check the verdict in the JSON. A finalized round stops accepting new findings.
+Preview can be rerun while work is pending. Assessment finalizes the round when all receipts and required paid numeric evidence are present. Both return exit 2 for a valid BLOCKED report and exit 1 for invalid input or an unmet command precondition. In a [replacement case](replacement.md), a returned report also exits 2 if any planned change still needs a passing finding or a matching calculation. Check `releaseBlockedByReplacement` alongside the verdict in the JSON. A finalized round stops accepting new findings.
 
 A finalized FULL first round can start a revision when a reader quotes a failure or an operator records a calculation that differs from the artifact. Each disputed numeric criterion carries into the revised round even if every reader passed it. Recompute it on the revised artifact with a fresh execution ID. The new assessment lists required, fixed and unresolved criteria under `numericRegression`. A missing recompute blocks finalization. A second mismatch produces a BLOCKED report. Keep the first-round report and apply the fix to a new draft. Run `version` with the revised file. All handoffs, receipts and numeric evidence for round two must concern its new fingerprint. Assign fresh readers. Inspect prior versions by round number. The case allows one LITE round or two FULL rounds.
 
