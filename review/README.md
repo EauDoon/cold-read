@@ -70,6 +70,8 @@ Omit `--request` when the rubric does not route the brief lens. Otherwise, its h
 
 Use one `--receipt` per completed file, in any order. For an existing JSON array of receipts, use `--receipts receipts.json`. Both input forms apply the same checks and produce the same report for the same receipts.
 
+If a receipt fails validation, count from 1 in the supplied file list or JSON array. For example, `receipt 3: duplicate receipt lens with receipt 1` points to the third and first inputs, regardless of rubric order. Correct the affected input and rerun the full assessment.
+
 Exit 1 means invalid input, exit 2 means BLOCKED, and exit 0 means CLEAN or PASS WITH NOTES. Add `--require-clean` to return exit 2 for PASS WITH NOTES too. Check the verdict before any delivery. A single quoted failure blocks; a missing numeric recompute also blocks paid arithmetic. For other work it remains explicitly unchecked.
 
 For FULL round two, rerun against changed artifact bytes with `--round 2 --prior report.json`, different reader IDs, and a fresh recompute. The full report shows newly failing lens/criterion pairs and fixes only when the new receipt explicitly passes them. A previously failed check remains blocking if the new reader did not pass it or is missing. The workflow accepts no third round. The v2 format adds brief binding and does not accept earlier workbench receipts or verdicts; regenerate the templates and assess again against the preserved originals. DELTA eligibility, independence, the correctness of recomputes, out-of-band decisions and whether only necessary revisions were made still need human judgment.
