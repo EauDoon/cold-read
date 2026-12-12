@@ -113,6 +113,7 @@ test("FULL case freezes the brief, validates quoted failures, retains both round
     const close = { reportId, decision:"release", operator:"Operator", reason:"verified in worksheet", acknowledgeNotes:false };
     if (round === 1) {
       assert.equal(report.verdict,"BLOCKED");
+      assert.equal(report.numericRunHistory, undefined); // Execution IDs already live in the case journal.
       assert.ok(report.unchecked.some((item) => item.note.includes("differs from the artifact")));
       run("close", ["--file",file("close",close)],1);
     } else {
