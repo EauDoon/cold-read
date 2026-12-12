@@ -400,16 +400,21 @@ export function summary(state) {
     (stale.includes(c.id) || !v?.evidence.some((e) => e.criterion === c.id))).map((c) => c.id);
   const migrationRequired = needsUpgrade(state);
   const replacement = v && !state.closure ? replacementBlockers(state, v) : [];
-  const pendingRechecks = pending(v).map((r) => ({ requestId: r.requestId, lens: r.lens, criterion: r.criterion,
-    phase: r.reply ? "awaiting-operator" : "awaiting-reader",
-    stale: activeRecordId(v, "receipt", activeReceipt(v, r.lens)) !== r.previousId }));
+  const pendingRechecks = pending(v).map((r) => {
+    const stale = activeRecordId(v, "receipt", activeReceipt(v, r.lens)) !== r.previousId;
+    const hasReply = Boolean(r.reply);
+    const phase = state.closure ? "sealed" : stale ? "stale" : hasReply ? "awaiting-operator" : "awaiting-reader";
+    return { requestId: r.requestId, lens: r.lens, criterion: r.criterion, phase, stale, hasReply };
+  });
   const availableDecisions = v && !state.closure && !migrationRequired ? ["hold"] : [];
   let next = "add an artifact version";
   if (state.withdrawal) next = "keep this release withdrawn and review any replacement in a new case";
   else if (state.closure) next = "closed";
   else if (migrationRequired) next = "upgrade the open 2.0 round before continuing";
   else if (stale.length) next = "correct reused execution IDs with fresh calculations or close on hold";
-  else if (pendingRechecks.length) next = "resolve outstanding finding rechecks";
+  else if (pendingRechecks.some((r) => r.stale)) next = "dismiss stale finding requests and reissue any still needed";
+  else if (pendingRechecks.some((r) => r.hasReply)) next = "decide whether to accept or dismiss the returned findings";
+  else if (pendingRechecks.length) next = "wait for reader replies or dismiss unneeded finding requests";
   else if (v?.report) {
     const revisable = v.round === 1 && state.frozen.rubric.tier === "FULL" && (v.report.failures.length || v.evidence.some((e) => !e.matchesArtifact)) && !pendingReceipt.length;
     if (revisable) next = "revise the artifact or close the case on hold";
