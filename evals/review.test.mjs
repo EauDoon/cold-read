@@ -96,6 +96,43 @@ test("assess errors identify receipt positions in file and array order", (t) => 
   refused(files, /receipt 3: invalid JSON input/);
 });
 
+test("assess identifies numeric evidence rows in supplied order", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cold-read-numbers-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  const rubric = freeze({ ...full, lenses: ["evidence", "style"],
+    criteria: criteria.map((entry) => ({ ...entry, numeric: true })) });
+  save("frozen", rubric);
+  writeFileSync(join(dir, "draft"), artifact);
+  const receipts = rubric.rubric.lenses.map((lens) => {
+    const item = template(rubric, artifact, 1, lens);
+    return { ...item, reader: lens, findings: item.findings.map((f) => ({ ...f, status: "PASS", note: "Checked" })) };
+  });
+  save("receipts", receipts);
+  const numbers = [...criteria].reverse().map(({ id }) => ({ criterion: id, artifactId: receipts[0].artifactId,
+    executionId: "Private" + id, note: "Private calculation", matchesArtifact: true }));
+  function check(rows) {
+    save("numbers", rows);
+    return spawnSync(process.execPath, [cli, "assess", "--frozen", "frozen", "--artifact", "draft",
+      "--receipts", "receipts", "--round", "1", "--numeric-evidence", "numbers", "--ledger"],
+    { cwd: dir, encoding: "utf8" });
+  }
+  const [first, second, last] = numbers;
+  for (const [invalid, pattern] of [
+    [{ ...last, artifactId: "0".repeat(64) }, /numeric evidence row 3: .*different artifact/],
+    [{ ...last, matchesArtifact: "true" }, /numeric evidence row 3: .*boolean/],
+    [first, /numeric evidence row 3: .*duplicate.*row 1/],
+  ]) {
+    const result = check([first, second, invalid]);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, pattern);
+    assert.doesNotMatch(result.stderr, /Private/);
+  }
+  assert.equal(JSON.parse(check(numbers).stdout).verdict, "CLEAN");
+});
+
 test("freeze checks tier, cardinality, duplicated rules and distinct lenses", () => {
   assert.equal(freeze({ ...full, criteria: criteria.map((c) => ({ ...c, numeric: c.numeric ?? false })) }).rubricId, frozen.rubricId);
   assert.throws(() => freeze({ ...full, criteria: criteria.slice(1) }), /3 to 6/);
@@ -264,7 +301,7 @@ test("a quoted failure also requires fresh calculations when the total had match
   const stale = recheck(prior, "oPERATOR1");
   assert.equal(stale.status, 1);
   assert.equal(stale.stdout, "");
-  assert.match(stale.stderr, /fresh operator run/);
+  assert.match(stale.stderr, /numeric evidence row 1: .*fresh operator run/);
   assert.deepEqual(prior.numericRunHistory, [{ criterion: "price", executionId: "Operator1" }]);
   assert.doesNotMatch(JSON.stringify(ledger(prior)), /Operator1/);
   assert.equal(JSON.parse(recheck(prior, "Operator2").stdout).verdict, "CLEAN");
