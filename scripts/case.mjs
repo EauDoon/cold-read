@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { parseInputJson } from "./review.mjs";
 import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
-import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
+import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hasNumericBrief, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
@@ -198,9 +198,12 @@ function run([command, ...args]) {
       save("correct", change);
       break;
     }
-    case "version":
-      save(state.versions.length ? "revise" : "version", { artifact: readText(required("artifact")) });
+    case "version": {
+      const data = { artifact: readText(required("artifact")) };
+      if (hasNumericBrief(state.frozen.rubric)) data.separateBrief = true;
+      save(state.versions.length ? "revise" : "version", data);
       break;
+    }
     case "handoff":
     case "template": {
       const lens = required("lens");

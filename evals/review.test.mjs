@@ -167,6 +167,26 @@ test("quorum is asymmetric and only verbatim FAIL closes as a failure", () => {
   assert.throws(() => run({ receipts }), /verbatim/);
 });
 
+test("a numeric criterion named brief stays distinct from the brief lens", () => {
+  const checks = freeze({ ...full, criteria: [{ ...criteria[0], id: "brief" }, ...criteria.slice(1)] });
+  const receipts = checks.rubric.lenses.map((lens) => {
+    const item = template(checks, artifact, 1, lens, lens === "brief" ? request : undefined);
+    return { ...item, reader: lens, findings: item.findings.map(({ criterion }) =>
+      ({ criterion, status: "PASS", ...(lens === "brief" ? {} : { note: "Checked" }) })) };
+  });
+  const evidence = [{ criterion: "brief", artifactId: receipts[0].artifactId, executionId: "Run1", note: "Verified" }];
+  const verdict = (numericEvidence = evidence) =>
+    assess({ frozen: checks, artifact, request, receipts, round: 1, numericEvidence }).verdict;
+  assert.equal(verdict(), "CLEAN");
+  Object.assign(receipts[2].findings[0], { status: "UNCHECKED", note: "Needs brief review" });
+  assert.equal(verdict(), "PASS WITH NOTES");
+  assert.equal(verdict([]), "BLOCKED");
+  receipts[0].findings[0].status = "UNCHECKED";
+  assert.equal(verdict(), "BLOCKED");
+  receipts[0].findings[0] = { criterion: "brief", status: "PASS" };
+  assert.throws(() => verdict(), /require a note/);
+});
+
 test("numeric records and all non-brief receipts are needed for paid arithmetic", () => {
   assert.equal(run({ numericEvidence: [] }).verdict, "BLOCKED");
   assert.equal(run({ receipts: successful().slice(0, 2) }).verdict, "PASS WITH NOTES");
