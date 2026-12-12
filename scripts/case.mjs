@@ -8,7 +8,8 @@ import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handof
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "evidence-template": ["criterion"],
-  "finding-request": ["lens", "criterion"], "finding-submit": ["file"], "finding-decide": ["file"],
+  "finding-request": ["lens", "criterion"], "finding-submit": ["file"],
+  "finding-decision-template": ["lens", "criterion"], "finding-decide": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
   "decision-template": [], close: ["file", "bind-case"],
   withdraw: ["file"], "withdrawal-notice": [], "apply-withdrawal": ["file", "expect-withdrawal"],
@@ -24,7 +25,9 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   decision-template --case DIR
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
   finding-request --case DIR --lens LENS --criterion ID
-  finding-submit|finding-decide --case DIR --file FILE
+  finding-submit --case DIR --file FILE
+  finding-decision-template --case DIR --lens LENS --criterion ID
+  finding-decide --case DIR --file FILE [--bind-case]
   withdraw --case DIR --file DECISION
   withdrawal-notice --case DIR [--expect-tip WITHDRAWAL_TIP]
   apply-withdrawal --case DIR --file NOTICE --expect-withdrawal WITHDRAWAL_TIP
@@ -117,12 +120,17 @@ function run([command, ...args]) {
       if (!current(state).migration) save("upgrade", {});
       break;
     case "records": return records(current(state));
+    case "finding-decision-template":
     case "finding-request": {
       requireCase(!state.closure, "case is closed");
       const v = current(state);
       const lens = required("lens");
       const criterion = required("criterion");
       let request = v.rechecks?.find((r) => r.lens === lens && r.criterion === criterion && !r.decision);
+      if (command === "finding-decision-template") {
+        requireCase(request, "no outstanding request for this lens and criterion");
+        return { requestId: request.requestId, caseTip: snapshot.tip, operator: "", reason: "", decision: null };
+      }
       if (!request) {
         save(command, { lens, criterion, nonce: randomBytes(16).toString("hex") });
         request = v.rechecks.at(-1);
@@ -138,6 +146,17 @@ function run([command, ...args]) {
       const input = jsonFile("file");
       const existing = current(state).rechecks?.find((r) => r.requestId === input?.requestId);
       const saved = command === "finding-submit" ? existing?.reply : existing?.decision;
+      if (command === "finding-decide") {
+        const bound = input != null && Object.hasOwn(input, "caseTip");
+        requireCase(!values["bind-case"] || bound, "decision needs caseTip from finding-decision-template");
+        if (bound) {
+          // A retry still refers to the snapshot reviewed before this request was decided.
+          const reviewedTip = saved ? snapshot.events.find((event) =>
+            event.kind === command && event.data.requestId === input.requestId).previous : snapshot.tip;
+          requireCase(input.caseTip === reviewedTip, "finding decision refers to a different case tip");
+          delete input.caseTip;
+        }
+      }
       if (!saved || !equal(saved, input)) save(command, input);
       break;
     }

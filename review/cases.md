@@ -232,11 +232,22 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
    node scripts/case.mjs inspect --case "$case_dir" --round 1
    ```
 
-3. Inspect the original finding and the proposed change under `rechecks`. Submitting evidence leaves the accepted findings intact. To apply the reply, supply an operator decision like this one:
+3. Read `status` and save its `tip` as `reviewed_tip`. Use `inspect` with `--expect-tip "$reviewed_tip"` on the current round to compare the original finding and the proposed change under `rechecks`. Submitting evidence leaves the accepted findings intact. Generate the decision form in a new file. The subshell uses `set -C` to avoid replacing an earlier decision.
+
+   ```sh
+   (
+     set -C
+     node scripts/case.mjs finding-decision-template --case "$case_dir" --lens evidence --criterion sum \
+       --expect-tip "$reviewed_tip" > "$work/recheck-decision.json"
+   )
+   ```
+
+   Keep the generated `requestId` and `caseTip`. Fill in the operator, reason and decision. For example, to accept a reply, use the following form.
 
    ```json
    {
-     "requestId": "<ID from recheck.json>",
+     "requestId": "<keep the generated request ID>",
+     "caseTip": "<keep the generated case tip>",
      "decision": "accept",
      "operator": "CoordinatorA",
      "reason": "Checked the revised reading against the two source rows."
@@ -244,9 +255,11 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
    ```
 
    ```sh
-   node scripts/case.mjs finding-decide --case "$case_dir" --file "$work/recheck-decision.json"
+   node scripts/case.mjs finding-decide --case "$case_dir" --file "$work/recheck-decision.json" --bind-case
    node scripts/case.mjs assess --case "$case_dir"
    ```
+
+   Restored copies can share a request ID and receive different replies. The command checks any supplied `caseTip` and `--bind-case` requires it. If the journal advanced, review the current reply and generate a fresh form. An identical retry in the same open round uses the original form, including after restore. Older decisions without a tip still work when you omit the flag. The journal format is unchanged.
 
    An accepted change creates an attributed correction of that one finding. Reassessment issues a new report ID. Inspect the original finding, returned reply, decision and superseded assessment in the private journal. A matching reply can be accepted without changing the receipt or its assessment. To decline or cancel a request, use `dismiss` with a reason. Dismissal is available before a reply arrives.
 
