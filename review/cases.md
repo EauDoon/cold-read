@@ -216,6 +216,8 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
 2. The original reader can prepare a reply from the delivered packet alone using Node and `scripts/review.mjs`. They do not need the case directory. Use the latest packet for the requested criterion.
 
+   If the operator reissued a request for the same draft, the old packet and its reply can still match each other. The operator can use `case.mjs status` to find the current `requestId` under `pendingRechecks` for this lens and criterion in the `awaiting-reader` phase. Give the reader that ID separately. The reader can add `--expect-request "$REQUEST_ID"` to both commands below. A mismatch exits 1 without a form or check result. Copying the ID from the packet itself would miss a superseded request. The operator still confirms that the request is current at submission.
+
    ```sh
    (
      set -C

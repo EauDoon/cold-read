@@ -171,6 +171,42 @@ test("brief-only disclosure, confirmation, dismissal and sealing preserve finali
   assert.deepEqual(held.run("audit"), heldTip);
 });
 
+test("a reader can pin the reissued finding request for the same draft", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("reissued", true);
+  const first = c.request("brief", "brief");
+  c.decide(first, "dismiss");
+  const current = c.request("brief", "brief");
+  const id = c.run("status").pendingRechecks[0].requestId;
+  assert.notEqual(id, first.requestId);
+  assert.deepEqual({ ...first, requestId: id }, current);
+  const audit = c.run("audit");
+  const standalone = join(ctx.root, "review.mjs");
+  copyFileSync(fileURLToPath(new URL("../scripts/review.mjs", import.meta.url)), standalone);
+  function read(command, packet, ...flags) {
+    const args = [standalone, command, "--file", ctx.file("request", packet), ...flags];
+    if (command === "check-finding-reply") {
+      args.push("--reply", ctx.file("reply", { requestId: packet.requestId, reader: "PrivateOriginalbrief",
+        finding: { criterion: "brief", status: "PASS" } }));
+    }
+    return spawnSync(process.execPath, args, { cwd: ctx.root, encoding: "utf8" });
+  }
+  for (const command of ["finding-reply-template", "check-finding-reply"]) {
+    const pin = ["--expect-request", id];
+    const pinned = read(command, current, ...pin);
+    assert.equal(pinned.status, 0, pinned.stderr);
+    assert.equal(pinned.stdout, read(command, current).stdout);
+    assert.equal(read(command, first).status, 0);
+    for (const invalid of [[first, ...pin], [current, ...pin, ...pin], [current, "--expect-request", ""]]) {
+      const result = read(command, ...invalid);
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout, "");
+      assert.ok(!result.stderr.includes(id) && !result.stderr.includes(first.requestId));
+    }
+  }
+  assert.deepEqual(c.run("audit"), audit);
+});
+
 test("a reader checks a completed finding reply offline before the operator records it", (t) => {
   const ctx = sandbox(t);
   const standalone = join(ctx.root, "review.mjs");
