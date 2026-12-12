@@ -100,14 +100,14 @@ function findingReplyTemplate(packet) {
   return { requestId, reader: "", finding: { criterion: criterion.id, status: null, note: "" } };
 }
 
-function atReceipt(number, operation) {
+function atInput(kind, number, operation) {
   if (number === null) return operation();
   try {
     return operation();
   } catch (error) {
     const reason = error instanceof SyntaxError ? "invalid JSON input"
       : error.path !== undefined ? "cannot read file (" + error.code + ")" : error.message;
-    throw new Error("receipt " + number + ": " + reason, { cause: error });
+    throw new Error(kind + " " + number + ": " + reason, { cause: error });
   }
 }
 
@@ -231,7 +231,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   const findingKey = (f) => json([f.lens, f.criterion]);
   for (const [index, item] of receipts.entries()) {
     const number = journal ? null : index + 1;
-    const valid = atReceipt(number, () => {
+    const valid = atInput("receipt", number, () => {
       must(expected.has(item?.lens), "unexpected receipt lens");
       const previous = seen.get(item.lens);
       must(!seen.has(item.lens), "duplicate receipt lens" + (previous ? " with receipt " + previous : ""));
@@ -251,15 +251,21 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
     }
   }
   for (const lens of expected.keys()) if (!seen.has(lens)) unchecked.push({ lens, note: "missing reader receipt" });
-  const closed = new Set();
-  for (const evidence of numericEvidence) {
-    checkNumericRecord(evidence, artifactId, numericIds, ["matchesArtifact"]);
-    must(!closed.has(evidence.criterion), "unexpected or duplicate numeric evidence");
-    must(!Object.hasOwn(evidence, "matchesArtifact") || typeof evidence.matchesArtifact === "boolean", "matchesArtifact must be boolean");
-    if (history) {
-      must(history.complete, "reassess round 1 with its original inputs to retain all operator run IDs before rechecking calculations");
-      must(!history.ids.has(evidence.executionId.toLowerCase()), "rechecking the revised artifact needs a fresh operator run ID");
-    }
+  const closed = new Map();
+  if (history && numericEvidence.length) {
+    must(history.complete, "reassess round 1 with its original inputs to retain all operator run IDs before rechecking calculations");
+  }
+  for (const [index, evidence] of numericEvidence.entries()) {
+    const row = journal ? null : index + 1;
+    atInput("numeric evidence row", row, () => {
+      checkNumericRecord(evidence, artifactId, numericIds, ["matchesArtifact"]);
+      const earlier = closed.get(evidence.criterion);
+      must(!closed.has(evidence.criterion), "duplicate numeric evidence" + (earlier ? " for the criterion in row " + earlier : ""));
+      must(!Object.hasOwn(evidence, "matchesArtifact") || typeof evidence.matchesArtifact === "boolean", "matchesArtifact must be boolean");
+      if (history) {
+        must(!history.ids.has(evidence.executionId.toLowerCase()), "rechecking the revised artifact needs a fresh operator run ID");
+      }
+    });
     const previous = disputes.get(evidence.criterion);
     if (previous && evidence.matchesArtifact === true) {
       resolvedCalculations.push({ criterion: evidence.criterion, priorArtifactId: previous.artifactId,
@@ -271,7 +277,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
     } else if (evidence.matchesArtifact === true) {
       disputes.delete(evidence.criterion);
     }
-    closed.add(evidence.criterion);
+    closed.set(evidence.criterion, row);
   }
   for (const criterion of numericIds) if (!closed.has(criterion)) unchecked.push({ criterion, note: missingRecompute });
   const numericUnchecked = unchecked.some((f) => numericIds.has(f.criterion) || (!f.criterion && f.lens !== "brief"));
@@ -411,7 +417,7 @@ export function cli(argv) {
     must(values.receipts === undefined, "choose either --receipt files or one --receipts array");
     must(values.receipt.every(isText), "each --receipt needs a filename");
     must(values.receipt.length <= checkedFreeze(frozen).rubric.lenses.length, "provide at most one receipt per routed lens");
-    receipts = values.receipt.map((path, i) => atReceipt(i + 1, () => readJson(path)));
+    receipts = values.receipt.map((path, i) => atInput("receipt", i + 1, () => readJson(path)));
   } else {
     must(values.receipts !== undefined, "provide --receipt FILE for each returned receipt or --receipts ARRAY_FILE");
     receipts = readJson(required("receipts"));

@@ -58,6 +58,8 @@ Pass the same `--request` and `--expect-brief` pair when preparing the brief rec
 
 For numeric criteria, the operator runs the independent recompute outside this tool. Then record one entry per checked criterion in `numeric.json`: `criterion`, the current `artifactId` from the receipt template, a non-identifying `executionId`, and a `note` naming the evidence. The tool never executes reader-provided scripts, authenticates readers, or adjudicates whether a quote supports a claim.
 
+If a calculation record is invalid, `assess` identifies its position in the `--numeric-evidence` array, counting from 1 in file order. A repeated criterion names both rows. Correct the input and rerun with the full array. An invalid record exits 1 without a verdict.
+
 Set `matchesArtifact` to `true` or `false` in each new calculation record. For example, if two line items add to 299 and the draft shows 300, record `false` and explain the difference in the note. The assessment exits 2 with a BLOCKED verdict even if every reader passed. The full report includes the open calculation under `numericDisputes`. The compact ledger gives its count.
 
 ```bash
