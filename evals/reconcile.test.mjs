@@ -39,7 +39,7 @@ function fixture(t) {
     if (options.rule) r.criteria[1].rule = options.rule;
     caseCall(dir,"init",["--rubric",file("rubric",r),"--request",file("request",options.request ?? request)]);
     function reviewRound(settings) {
-      const { artifactId } = caseCall(dir,"version",["--artifact",file("draft",settings.artifact ?? artifact)]);
+      const { artifactId, round } = caseCall(dir,"version",["--artifact",file("draft",settings.artifact ?? artifact)]);
       if (settings.open) return null;
       for (const lens of r.lenses) {
         if (settings.missing && lens === "brief") continue;
@@ -54,7 +54,7 @@ function fixture(t) {
         }
         caseCall(dir,"receipt",["--file",file("receipt",receipt)]);
       }
-      caseCall(dir,"evidence",["--file",file("calc",{ artifactId, criterion:"PrivateSum", executionId:"PrivateRun" + name,
+      caseCall(dir,"evidence",["--file",file("calc",{ artifactId, criterion:"PrivateSum", executionId:"PrivateRun" + name + round,
         inputs:"PRIVATE_INPUT", method:"PRIVATE_METHOD",result:settings.result ?? "PRIVATE_RESULT",note:"PRIVATE_NOTE",matchesArtifact:true })]);
       return caseCall(dir,settings.missing ? "preview" : "assess",[],settings.fail ? 2 : 0);
     }
