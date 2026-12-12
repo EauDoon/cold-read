@@ -167,6 +167,53 @@ test("brief-only disclosure, confirmation, dismissal and sealing preserve finali
   assert.deepEqual(held.run("audit"), heldTip);
 });
 
+test("a finding decision follows the reviewed reply across restores of the same request", (t) => {
+  const ctx = sandbox(t);
+  const original = ctx.open("reviewed");
+  const request = original.request("all", "total");
+  const args = ["--lens", "all", "--criterion", "total"];
+  const form = (c) => c.run("finding-decision-template", args);
+  const copy = (source, name) => {
+    const file = join(ctx.root, name + ".json");
+    source.run("backup", ["--file", file]);
+    const restored = ctx.access(join(ctx.root, name));
+    restored.run("restore", ["--file", file, "--expect-tip", source.run("audit").tip]);
+    return restored;
+  };
+  const other = copy(original, "diverged");
+  const waiting = form(original);
+  original.reply(request, "PrivateOriginalall", {criterion:"total", status:"FAIL", quote:"12 USD", note:"Check total"});
+  other.reply(request, "PrivateOriginalall", {criterion:"total", status:"PASS", note:"Checked"});
+  const reviewed = original.run("audit");
+  const template = form(original);
+  assert.deepEqual(template, {requestId:request.requestId, caseTip:reviewed.tip, operator:"", reason:"", decision:null});
+  assert.notEqual(template.caseTip, form(other).caseTip);
+  assert.deepEqual(original.run("audit"), reviewed);
+
+  const decision = {...template, operator:"Op", reason:"Checked the reply", decision:"accept"};
+  const submit = (c, input, code = 0, bind = true) => c.run("finding-decide",
+    ["--file", ctx.file("decision", input), ...(bind ? ["--bind-case"] : [])], code);
+  const before = other.run("audit");
+  assert.match(submit(other, decision, 1, false), /case tip/);
+  assert.deepEqual(other.run("audit"), before);
+  const {caseTip, ...legacy} = decision;
+  assert.match(submit(original, legacy, 1), /caseTip/);
+  assert.match(submit(original, {...decision, caseTip:waiting.caseTip}, 1), /case tip/);
+  assert.deepEqual(original.run("audit"), reviewed);
+
+  const exact = copy(original, "exact");
+  submit(exact, decision);
+  assert.deepEqual(exact.inspect().rechecks[0].decision, legacy);
+  exact.run("finding-decision-template", args, 1);
+  assert.equal(exact.run("assess", [], 2).report.verdict, "BLOCKED");
+  const done = copy(exact, "decided");
+  const final = done.run("audit");
+  submit(done, decision);
+  assert.match(submit(done, {...decision, caseTip:final.tip}, 1), /case tip/);
+  assert.deepEqual(done.run("audit"), final);
+  assert.deepEqual(original.run("audit"), reviewed);
+});
+
 test("stale pending rechecks cannot overwrite a newer receipt revision", (t) => {
   const ctx = sandbox(t);
   const c = ctx.open("stale");
