@@ -9,7 +9,8 @@ const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion"], "finding-submit": ["file"], "finding-decide": ["file"],
-  upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [], close: ["file"],
+  upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
+  "decision-template": [], close: ["file", "bind-case"],
   withdraw: ["file"], "withdrawal-notice": [], "apply-withdrawal": ["file", "expect-withdrawal"],
   status: [], history: [], inspect: ["round"], ledger: [], audit: [], backup: ["file"], restore: ["file"]
 };
@@ -20,7 +21,8 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   template --case DIR --lens LENS [--bind-case]
   evidence-template --case DIR --criterion ID
   receipt|evidence|correct --case DIR --file FILE [--bind-case] (require a case version ID)
-  close --case DIR --file FILE
+  decision-template --case DIR
+  close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
   finding-request --case DIR --lens LENS --criterion ID
   finding-submit|finding-decide --case DIR --file FILE
   withdraw --case DIR --file DECISION
@@ -191,9 +193,21 @@ function run([command, ...args]) {
         ...(status.staleCalculations ? { releaseBlockedByCalculations: status.staleCalculations } : {}),
         ...(outstanding ? { releaseBlockedByRechecks: outstanding } : {}) };
     }
+    case "decision-template":
+      requireCase(!state.closure, "case is closed");
+      return { operator: "", decision: null, reason: "", reportId: hash(JSON.stringify(preview(state))),
+        caseTip: snapshot.tip, acknowledgeNotes: false };
     case "close": {
       requireCase(!state.withdrawal, "withdrawn release cannot be closed again");
       const decision = jsonFile("file");
+      const bound = decision != null && Object.hasOwn(decision, "caseTip");
+      requireCase(!values["bind-case"] || bound, "decision needs caseTip from decision-template");
+      if (bound) {
+        // An identical retry still refers to the journal immediately before the close.
+        const reviewedTip = state.closure ? snapshot.events.at(-1).previous : snapshot.tip;
+        requireCase(decision.caseTip === reviewedTip, "decision refers to a different case tip");
+        delete decision.caseTip;
+      }
       if (!equal(state.closure, decision) || !state.closure) save("close", decision);
       break;
     }

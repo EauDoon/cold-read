@@ -136,14 +136,21 @@ The previous record ID expires when its correction is applied. Retrying the most
 
 ## Close and export
 
-Save the following structure as `decision.json`. Set `reportId` to the exact fingerprint in the current assessment. Use a fresh preview's fingerprint when holding an incomplete round. Choose a short operator ID beginning with a letter, with letters, digits, hyphens or underscores, up to 40 characters. Give a reason the operator can later substantiate.
+After reviewing the assessment, prepare a decision for that exact journal state. For an incomplete round, review the preview before preparing a hold.
+
+```sh
+node scripts/case.mjs decision-template --case "$case_dir" > "$work/decision.json"
+```
+
+Keep the generated `reportId` and `caseTip`. The form leaves the decision blank. Fill in the remaining fields as in this example. Choose a short operator ID beginning with a letter, with letters, digits, hyphens or underscores, up to 40 characters. Give a reason the operator can later substantiate.
 
 ```json
 {
   "operator": "OperatorA",
   "decision": "release",
   "reason": "All three receipts were checked against the current draft and the independent total matched.",
-  "reportId": "<reportId from assess or preview>",
+  "reportId": "<generated reportId>",
+  "caseTip": "<generated caseTip>",
   "acknowledgeNotes": false
 }
 ```
@@ -151,11 +158,13 @@ Save the following structure as `decision.json`. Set `reportId` to the exact fin
 `release` requires a finalized non-blocking report and every routed receipt. PASS WITH NOTES also requires `acknowledgeNotes: true`. Use `hold` for a blocked or abandoned case. Closing records the operator's decision locally and seals the case. Delivery stays with the operator.
 
 ```sh
-node scripts/case.mjs close --case "$case_dir" --file "$work/decision.json"
+node scripts/case.mjs close --case "$case_dir" --file "$work/decision.json" --bind-case
 node scripts/case.mjs ledger --case "$case_dir" > "$work/ledger.json"
 node scripts/case.mjs history --case "$case_dir"
 node scripts/case.mjs inspect --case "$case_dir" --round 1
 ```
+
+Two journals may have matching reports. The CLI checks any supplied `caseTip` before closing. `--bind-case` also requires it. If the journal has advanced, review the latest state and generate a new form. An identical retry after a successful close uses the original form, including on a restored copy. Older decisions without a tip still work when you omit the flag. The stored decision and backup formats are unchanged.
 
 The ledger contains round fingerprints, verdicts, counts, the decision and closure reference. It omits draft text, original requests, operator reasons, reader identities, quotes and notes. Hashes can reveal a match to a known draft. Keep the ledger in an approved store. Round inspection exposes the original draft, receipts and evidence. History lists event metadata without those contents.
 

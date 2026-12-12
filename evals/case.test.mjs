@@ -120,6 +120,52 @@ test("calculation templates bind evidence and corrections to one case version", 
   assert.equal(left.run("audit").tip, corrected.tip);
 });
 
+test("matching reports cannot exchange decisions bound to different journal tips", (t) => {
+  const left = workspace(t);
+  const right = workspace(t);
+  for (const { run, file, receipt } of [left, right]) {
+    run("handoff", ["--lens", "all"]);
+    run("receipt", ["--file", file("review", receipt("all", "ReaderA"))]);
+    run("assess");
+  }
+  const form = left.run("decision-template");
+  const other = right.run("decision-template");
+  assert.equal(form.reportId, other.reportId);
+  assert.notEqual(form.caseTip, other.caseTip);
+  assert.equal(form.caseTip, left.run("audit").tip);
+  assert.equal(form.decision, null);
+  const decision = { ...form, operator: "Op", decision: "release", reason: "Checked the evidence" };
+  const input = ["--file", left.file("final", decision)];
+  const before = right.run("audit");
+  assert.match(right.run("close", [...input, "--expect-tip", before.tip], 1), /case tip/);
+  const { caseTip, ...legacy } = decision;
+  const plain = ["--file", right.file("legacy", legacy)];
+  assert.match(right.run("close", [...plain, "--bind-case"], 1), /caseTip/);
+  assert.deepEqual(right.run("audit"), before);
+  const closed = left.run("close", [...input, "--bind-case", "--expect-tip", caseTip]);
+  assert.equal(left.run("close", input).tip, closed.tip);
+  assert.match(left.run("close", ["--file", left.file("wrong", { ...decision, caseTip: other.caseTip })], 1), /case tip/);
+  assert.deepEqual(left.run("inspect", ["--round", "1"]).closure, legacy);
+  assert.match(left.run("decision-template", [], 1), /closed/);
+  right.run("close", plain);
+});
+
+test("a hold template expires on dispatch even while the report fingerprint stays the same", (t) => {
+  const { run, file } = workspace(t);
+  const pending = run("decision-template");
+  const hold = { operator: "Op", decision: "hold", reason: "Awaiting reader" };
+  run("handoff", ["--lens", "all"]);
+  const fresh = run("decision-template");
+  assert.equal(fresh.reportId, pending.reportId);
+  assert.notEqual(fresh.caseTip, pending.caseTip);
+  const close = (data, code) => run("close", ["--file", file("decision", data), "--bind-case"], code);
+  assert.match(close({ ...pending, ...hold }, 1), /case tip/);
+  assert.match(close({ ...fresh, ...hold, decision: "release" }, 1), /assess the round before release/);
+  assert.equal(run("audit").tip, fresh.caseTip);
+  close({ ...fresh, ...hold });
+  assert.equal(run("ledger").decision, "hold");
+});
+
 test("ambiguous case options cannot select another journal or record a handoff", (t) => {
   const left = workspace(t, full);
   const right = workspace(t, full);
