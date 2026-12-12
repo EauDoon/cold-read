@@ -76,6 +76,7 @@ test("a blind request binds a case and finding; only a valid reply from the orig
   const opened = c.run("audit");
   assert.deepEqual(c.request("all","total"), request);
   assert.deepEqual(c.run("audit"), opened);
+  assert.deepEqual(c.run("status").availableDecisions, ["hold"]);
   const pending = c.run("status").pendingRechecks;
   assert.equal(pending.find((p) => p.requestId === request.requestId).phase, "awaiting-reader");
   c.close(c.initial.reportId, "release", 1);

@@ -85,6 +85,7 @@ test("a withdrawn artifact starts a separate scoped review and two restored case
   assert.deepEqual(notes.releaseBlockedByReplacement,missingPass);
   const status = f.run(next,"status");
   assert.match(status.next,/replacement/);
+  assert.deepEqual(status.availableDecisions,["hold"]);
   assert.deepEqual(status.releaseBlockedByReplacement,missingPass);
   assert.deepEqual(f.run(next,"preview",{},2),notes);
   assert.doesNotMatch(JSON.stringify(status),/PRIVATE_|FreshReader/);
