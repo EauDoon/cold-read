@@ -3,13 +3,14 @@ import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { parseInputJson } from "./review.mjs";
 import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
-import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
+import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion"], "finding-submit": ["file"],
   "finding-decision-template": ["lens", "criterion"], "finding-decide": ["file", "bind-case"],
+  "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
   "decision-template": [], close: ["file", "bind-case"],
   withdraw: ["file"], "withdrawal-notice": [], "apply-withdrawal": ["file", "expect-withdrawal"],
@@ -27,6 +28,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   finding-request --case DIR --lens LENS --criterion ID
   finding-submit --case DIR --file FILE
   finding-decision-template --case DIR --lens LENS --criterion ID
+  finding-preview --case DIR --file FILE [--bind-case]
   finding-decide --case DIR --file FILE [--bind-case]
   withdraw --case DIR --file DECISION
   withdrawal-notice --case DIR [--expect-tip WITHDRAWAL_TIP]
@@ -141,12 +143,14 @@ function run([command, ...args]) {
       return findingPacket(state, request);
     }
     case "finding-submit":
+    case "finding-preview":
     case "finding-decide": {
       requireCase(!state.closure, "case is closed");
       const input = jsonFile("file");
       const existing = current(state).rechecks?.find((r) => r.requestId === input?.requestId);
       const saved = command === "finding-submit" ? existing?.reply : existing?.decision;
-      if (command === "finding-decide") {
+      if (command !== "finding-submit") {
+        if (command === "finding-preview") requireCase(!saved, "request already decided");
         const bound = input != null && Object.hasOwn(input, "caseTip");
         requireCase(!values["bind-case"] || bound, "decision needs caseTip from finding-decision-template");
         if (bound) {
@@ -156,6 +160,20 @@ function run([command, ...args]) {
           requireCase(input.caseTip === reviewedTip, "finding decision refers to a different case tip");
           delete input.caseTip;
         }
+      }
+      if (command === "finding-preview") {
+        // Apply the real decision rules to a copy. The journal and its tip stay untouched.
+        const projected = transition(structuredClone(state), "finding-decide", input);
+        const before = current(state);
+        const after = current(projected);
+        const stale = new Set(summary(state).pendingRechecks.filter((r) => r.stale).map((r) => r.requestId));
+        return {
+          caseTip: snapshot.tip, requestId: input.requestId, decision: input.decision,
+          wouldChangeReceipt: !equal(before.receipts, after.receipts),
+          wouldReopenAssessment: Boolean(before.report && !after.report),
+          wouldMakeStale: summary(projected).pendingRechecks.filter((r) => r.stale && !stale.has(r.requestId)),
+          projectedVerdict: preview(projected).verdict,
+        };
       }
       if (!saved || !equal(saved, input)) save(command, input);
       break;

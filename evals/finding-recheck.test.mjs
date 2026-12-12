@@ -142,6 +142,10 @@ test("brief-only disclosure, confirmation, dismissal and sealing preserve finali
   assert.deepEqual(b.criterion, {id:"brief"});
   assert.doesNotMatch(JSON.stringify(b), /PRIVATE_OTHER_RULE|PRIVATE_SCOPE_RULE|correct currency|PRIVATE_ORIGINAL_NOTE|PrivateOriginal/);
   c.reply(b, "PrivateOriginalbrief", {criterion:"brief",status:"PASS",note:"PRIVATE_ORIGINAL_NOTE"});
+  const unchanged = c.submit("finding-preview", {requestId:b.requestId, decision:"accept", operator:"Op", reason:"Confirmed"});
+  assert.equal(unchanged.wouldChangeReceipt, false);
+  assert.equal(unchanged.wouldReopenAssessment, false);
+  assert.deepEqual(unchanged.wouldMakeStale, []);
   c.decide(b, "accept");
   assert.deepEqual(c.run("preview"), c.initial);
   const other = c.request("evidence", "total");
@@ -293,6 +297,51 @@ test("a finding decision follows the reviewed reply across restores of the same 
   assert.match(submit(done, {...decision, caseTip:final.tip}, 1), /case tip/);
   assert.deepEqual(done.run("audit"), final);
   assert.deepEqual(original.run("audit"), reviewed);
+});
+
+test("finding-preview predicts stale siblings and assessment changes without writing a decision", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("projection", true);
+  const selected = c.request("evidence", "total");
+  const answered = c.request("evidence", "dates");
+  const waiting = c.request("evidence", "scope");
+  const independent = c.request("brief", "brief");
+  c.reply(selected, "PrivateOriginalevidence", {criterion:"total", status:"FAIL", quote:"12 USD", note:"PRIVATE_AMOUNT"});
+  c.reply(answered, "PrivateOriginalevidence", {criterion:"dates", status:"PASS", note:"PRIVATE_CALENDAR"});
+  const form = (lens, criterion) => ({...c.run("finding-decision-template", ["--lens", lens, "--criterion", criterion]),
+    decision:"accept", operator:"PrivateOperator", reason:"PRIVATE_DECISION"});
+  const preview = (input, code) => c.run("finding-preview", ["--file", ctx.file("decision", input), "--bind-case"], code);
+  const before = c.run("audit");
+  const decision = form("evidence", "total");
+  const forecast = preview(decision);
+  assert.equal(forecast.caseTip, before.tip);
+  assert.equal(forecast.requestId, selected.requestId);
+  assert.equal(forecast.wouldChangeReceipt, true);
+  assert.equal(forecast.wouldReopenAssessment, true);
+  assert.deepEqual(forecast.wouldMakeStale.map((r) => [r.requestId, r.hasReply]),
+    [[answered.requestId, true], [waiting.requestId, false]]);
+  assert.doesNotMatch(JSON.stringify(forecast), /PRIVATE_|PrivateOriginal|PrivateOperator|12 USD/);
+  const dismissal = preview({...decision, decision:"dismiss"});
+  assert.deepEqual(dismissal.wouldMakeStale, []);
+  assert.equal(dismissal.wouldReopenAssessment, false);
+  assert.equal(dismissal.projectedVerdict, "CLEAN");
+  preview({...decision, caseTip:undefined}, 1);
+  preview({...decision, caseTip:"0".repeat(64)}, 1);
+  preview(form("brief", "brief"), 1);
+  assert.deepEqual(c.run("audit"), before);
+  c.submit("finding-decide", decision);
+  const actual = c.run("status");
+  assert.equal(actual.reportId, null);
+  assert.deepEqual(actual.pendingRechecks.filter((r) => r.stale), forecast.wouldMakeStale);
+  assert.equal(actual.pendingRechecks.find((r) => r.requestId === independent.requestId).phase, "awaiting-reader");
+  assert.equal(c.run("preview", [], 2).report.verdict, forecast.projectedVerdict);
+  assert.equal(forecast.projectedVerdict, "BLOCKED");
+  preview(form("evidence", "dates"), 1);
+  const dismissStale = preview({...form("evidence", "dates"), decision:"dismiss"});
+  assert.deepEqual(dismissStale.wouldMakeStale, []);
+  assert.equal(dismissStale.wouldReopenAssessment, false);
+  preview(decision, 1);
+  assert.deepEqual(c.run("status"), actual);
 });
 
 test("stale pending rechecks cannot overwrite a newer receipt revision", (t) => {
