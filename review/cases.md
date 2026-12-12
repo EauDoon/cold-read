@@ -250,7 +250,16 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
    An accepted change creates an attributed correction of that one finding. Reassessment issues a new report ID. Inspect the original finding, returned reply, decision and superseded assessment in the private journal. A matching reply can be accepted without changing the receipt or its assessment. To decline or cancel a request, use `dismiss` with a reason. Dismissal is available before a reply arrives.
 
-While a request is outstanding, release and draft revision are blocked. Preview and assessment report the currently accepted findings, include `releaseBlockedByRechecks`, and exit 2. Status identifies requests awaiting the reader or the operator. The operator can still close explicitly on hold, which seals all outstanding work and keeps it available for inspection. A closed case accepts no more responses.
+While a request is outstanding, release and draft revision are blocked. Preview and assessment report the currently accepted findings, include `releaseBlockedByRechecks`, and exit 2. The operator can still close explicitly on hold, which seals all outstanding work and keeps it available for inspection. A closed case accepts no more responses.
+
+After a restore, check `status` before following up. Each row in `pendingRechecks` includes `hasReply` and a `phase`. For open cases, `next` prioritizes stale requests, then returned findings, then requests still with readers.
+
+| Phase | What to do |
+| --- | --- |
+| `awaiting-reader` | Wait for the original reader or dismiss an unneeded request. |
+| `awaiting-operator` | Review the reply and accept or dismiss it. |
+| `stale` | Dismiss the old request, then reissue if needed. |
+| `sealed` | Inspect the history only. Closing on hold ended the review. |
 
 Requests bind the exact accepted receipt. If a normal correction or another accepted recheck changes that receipt, other outstanding requests on it become stale. Dismiss the stale request and issue a fresh one. A change to another lens leaves the selected receipt alone. Identical submissions and decisions can be retried without duplicating the event. Backup and restore retain the request IDs, replies and decisions. Use 2.5 or newer to replay a journal containing these events; pre-existing journals retain their original audit tips and closure references.
 

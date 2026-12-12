@@ -77,6 +77,7 @@ test("a blind request binds a case and finding; only a valid reply from the orig
   assert.deepEqual(c.request("all","total"), request);
   assert.deepEqual(c.run("audit"), opened);
   assert.deepEqual(c.run("status").availableDecisions, ["hold"]);
+  assert.match(c.run("status").next, /reader/);
   const pending = c.run("status").pendingRechecks;
   assert.equal(pending.find((p) => p.requestId === request.requestId).phase, "awaiting-reader");
   c.close(c.initial.reportId, "release", 1);
@@ -107,6 +108,7 @@ test("a blind request binds a case and finding; only a valid reply from the orig
   restored.run("restore", ["--file", backup, "--expect-tip", submitted.tip]);
   assert.deepEqual(restored.run("audit"), submitted);
   assert.deepEqual(restored.inspect(), c.inspect());
+  assert.match(restored.run("status").next, /decide/);
 
   const beforeFindings = c.inspect().receipts[0].findings;
   restored.decide(request, "accept");
@@ -157,6 +159,9 @@ test("brief-only disclosure, confirmation, dismissal and sealing preserve finali
   const outstanding = held.request("all", "total");
   held.close(held.initial.reportId, "hold");
   const heldTip = held.run("audit");
+  const sealedRequest = held.run("status").pendingRechecks[0];
+  assert.equal(sealedRequest.phase, "sealed");
+  assert.equal(sealedRequest.hasReply, false);
   held.reply(outstanding,"FreshReader",{criterion:"total",status:"PASS",note:"fresh"},1);
   held.decide(outstanding,"dismiss",1);
   assert.deepEqual(held.run("audit"), heldTip);
@@ -167,14 +172,32 @@ test("stale pending rechecks cannot overwrite a newer receipt revision", (t) => 
   const c = ctx.open("stale");
   const first = c.request("all", "total");
   const sibling = c.request("all", "dates");
+  const unanswered = c.request("all", "scope");
   c.reply(first,"PrivateOriginalall",{criterion:"total",status:"FAIL",quote:"12 USD",note:"private problem"});
   c.reply(sibling,"PrivateOriginalall",{criterion:"dates",status:"FAIL",quote:"Thursday",note:"private calendar"});
   c.decide(first,"accept");
   const snapshot = c.run("audit");
-  assert.equal(c.run("status").pendingRechecks.find((r) => r.requestId === sibling.requestId).stale, true);
+  const backup = join(ctx.root, "stale-backup.json");
+  c.run("backup", ["--file", backup]);
+  const restored = ctx.access(join(ctx.root, "stale-restored"));
+  restored.run("restore", ["--file", backup, "--expect-tip", snapshot.tip]);
+  const status = restored.run("status");
+  assert.deepEqual(status, c.run("status"));
+  assert.match(status.next, /dismiss/);
+  assert.deepEqual(status.pendingRechecks.map(({requestId, phase, stale, hasReply}) =>
+    [requestId, phase, stale, hasReply]), [
+    [sibling.requestId, "stale", true, true],
+    [unanswered.requestId, "stale", true, false]
+  ]);
+  restored.reply(unanswered,"PrivateOriginalall",{criterion:"scope",status:"PASS",note:"checked"},1);
+  restored.decide(sibling,"accept",1);
+  assert.deepEqual(restored.run("audit"), snapshot);
+  restored.close(restored.run("preview",[],2).reportId, "hold");
+  assert.deepEqual(restored.run("status").pendingRechecks.map((r) => r.phase), ["sealed", "sealed"]);
   c.decide(sibling,"accept",1);
   assert.deepEqual(c.run("audit"), snapshot);
   c.decide(sibling,"dismiss");
+  c.decide(unanswered,"dismiss");
   const next = c.request("all", "dates");
   assert.notEqual(next.requestId, sibling.requestId);
   c.reply(sibling,"PrivateOriginalall",{criterion:"dates",status:"PASS",note:"fresh"},1);
