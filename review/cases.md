@@ -234,7 +234,13 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
    }
    ```
 
-   A FAIL requires a verbatim draft quote and a note. The ordinary receipt rules for PASS, UNCHECKED and numeric findings also apply. The recheck uses the same reader label as the original receipt. The operator verifies who actually returned the message through their chosen channel.
+   A FAIL requires a verbatim draft quote and a note. Include a note for UNCHECKED and for numeric findings, even a numeric PASS. Omit `quote` for PASS and UNCHECKED. For a nonnumeric PASS, fill in the note or remove that field. Before returning the reply, check both files locally.
+
+   ```sh
+   node scripts/review.mjs check-finding-reply --file recheck.json --reply reader-reply.json
+   ```
+
+   `{"checked":true}` means the reply matches the supplied request ID, criterion and evidence format. A mismatch exits 1 with an explanation. This reads only those two files and records nothing. The operator still checks who returned the reply through their chosen channel. Submission checks the original reader label and current journal state.
 
    ```sh
    node scripts/case.mjs finding-submit --case "$case_dir" --file "$work/reader-reply.json"
