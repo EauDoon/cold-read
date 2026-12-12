@@ -37,6 +37,40 @@ function workspace(t, rubric = lite) {
   return { root, dir, file, run, receipt };
 }
 
+test("ambiguous case options cannot select another journal or record a handoff", (t) => {
+  const left = workspace(t, full);
+  const right = workspace(t, full);
+  const original = left.run("audit");
+  const other = right.run("audit");
+  const handoff = ["handoff", "--case", left.dir, "--lens", "evidence"];
+  function refuses(option, ...args) {
+    const result = spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, new RegExp("--" + option + " only once"));
+  }
+  refuses("case", ...handoff, "--case=" + right.dir);
+  refuses("lens", ...handoff, "--lens", "brief");
+  refuses("lens", ...handoff, "--lens=evidence");
+  for (const [first, second] of [[other.tip, original.tip], [original.tip, other.tip]]) {
+    refuses("expect-tip", ...handoff, "--expect-tip", first, "--expect-tip=" + second);
+  }
+  const rubric = left.file("checks", lite);
+  const dest = join(left.root, "new-case");
+  refuses("rubric", "init", "--case", dest, "--rubric", rubric, "--rubric=" + rubric);
+  left.run("init", ["--rubric", rubric], 0, dest);
+  const initial = left.run("audit", [], 0, dest);
+  refuses("artifact", "version", "--case", dest, "--artifact", left.file("a", "First"),
+    "--artifact=" + left.file("b", "Second"));
+  assert.deepEqual(left.run("audit", [], 0, dest), initial);
+  assert.deepEqual(left.run("audit"), original);
+  assert.deepEqual(right.run("audit"), other);
+  const args = ["--lens=evidence", "--expect-tip", original.tip];
+  assert.equal(left.run("handoff", args).lens, "evidence");
+  assert.equal(left.run("audit").events, original.events + 1);
+  assert.match(left.run("handoff", args, 1), /tip differs/);
+});
+
 test("a manual LITE review survives early assessment, retries, close and verified restore", (t) => {
   const { dir, root, file, run, receipt } = workspace(t);
   const early = run("preview");

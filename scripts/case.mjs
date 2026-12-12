@@ -27,14 +27,21 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   upgrade --case DIR (for an affected open 2.0 round)
   backup --case DIR --file NEW
   restore --case NEW --file BACKUP [--expect-tip DIGEST]
-All existing-case operations accept --expect-tip DIGEST. Save the audit tip separately.
+Supply each option only once. All existing-case operations accept --expect-tip DIGEST. Save the audit tip separately.
 Private outputs: handoff contains the draft, inspect contains all original round evidence.`;
 
 function run([command, ...args]) {
   if (!command || command === "--help") return usage;
   requireCase(Object.hasOwn(commands, command), "unknown command; see --help");
   const keys = ["case", ...commands[command], ...(command === "init" ? [] : ["expect-tip"])];
-  const { values } = parseArgs({ args, options: Object.fromEntries(keys.map((k) => [k, { type: "string" }])) });
+  const options = Object.fromEntries(keys.map((k) => [k, { type: "string" }]));
+  const { values, tokens } = parseArgs({ args, options, tokens: true });
+  const seen = new Set();
+  for (const token of tokens) {
+    if (token.kind !== "option") continue;
+    requireCase(!seen.has(token.name), "provide --" + token.name + " only once");
+    seen.add(token.name);
+  }
   const required = (k) => {
     requireCase(values[k]?.trim(), "missing --" + k);
     return values[k];
