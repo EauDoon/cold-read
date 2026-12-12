@@ -100,6 +100,17 @@ function findingReplyTemplate(packet) {
   return { requestId, reader: "", finding: { criterion: criterion.id, status: null, note: "" } };
 }
 
+function atReceipt(number, operation) {
+  if (number === null) return operation();
+  try {
+    return operation();
+  } catch (error) {
+    const reason = error instanceof SyntaxError ? "invalid JSON input"
+      : error.path !== undefined ? "cannot read file (" + error.code + ")" : error.message;
+    throw new Error("receipt " + number + ": " + reason, { cause: error });
+  }
+}
+
 function receipt(item, expected, artifact, numericIds) {
   record(item, "receipt", ["rubricId", "artifactId", "round", "lens", "reader", "findings", ...(expected.lens === "brief" ? ["briefId"] : [])]);
   for (const k of ["rubricId", "artifactId", "round", "lens", "briefId"]) {
@@ -211,20 +222,28 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
       prior.readers.every((reader) => typeof reader === "string" && id.test(reader)) &&
       new Set(prior.readers.map((reader) => reader.toLowerCase())).size === prior.readers.length, "prior review has invalid reader IDs");
   }
-  const seen = new Set();
-  const readers = new Set();
+  const seen = new Map();
+  const readers = new Map();
   const priorIds = new Set((prior?.readers ?? []).map((reader) => reader.toLowerCase()));
   const failures = [];
   const unchecked = [];
   const passes = new Set();
   const findingKey = (f) => json([f.lens, f.criterion]);
-  for (const item of receipts) {
-    must(expected.has(item?.lens) && !seen.has(item.lens), "unexpected or duplicate receipt lens");
-    const valid = receipt(item, expected.get(item.lens), artifact, numericIds);
-    const readerKey = valid.reader.toLowerCase();
-    must(!readers.has(readerKey) && !priorIds.has(readerKey), "each lens and round needs a fresh reader ID");
-    readers.add(readerKey);
-    seen.add(valid.lens);
+  for (const [index, item] of receipts.entries()) {
+    const number = journal ? null : index + 1;
+    const valid = atReceipt(number, () => {
+      must(expected.has(item?.lens), "unexpected receipt lens");
+      const previous = seen.get(item.lens);
+      must(!seen.has(item.lens), "duplicate receipt lens" + (previous ? " with receipt " + previous : ""));
+      const checked = receipt(item, expected.get(item.lens), artifact, numericIds);
+      const readerKey = checked.reader.toLowerCase();
+      const earlier = readers.get(readerKey);
+      must(!readers.has(readerKey) && !priorIds.has(readerKey),
+        "each lens and round needs a fresh reader ID" + (earlier ? " (also used in receipt " + earlier + ")" : ""));
+      readers.set(readerKey, number);
+      seen.set(checked.lens, number);
+      return checked;
+    });
     for (const { criterion, status, quote, note } of valid.findings) {
       if (status === "FAIL") failures.push({ lens: valid.lens, criterion, quote, note });
       if (status === "UNCHECKED") unchecked.push({ lens: valid.lens, criterion, note });
@@ -274,7 +293,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   const keepRuns = round === 1 && (disputes.size || (!journal && rubric.tier === "FULL" && failures.length && numericEvidence.length));
   return {
     format, rubricId, artifactId, briefId, tier: rubric.tier, round, verdict,
-    readers: [...readers].sort(), received: [...seen].sort(), required: [...expected.keys()].sort(),
+    readers: [...readers.keys()].sort(), received: [...seen.keys()].sort(), required: [...expected.keys()].sort(),
     failures: failures.sort(order), unchecked: unchecked.sort(order), unresolvedPrior, regression,
     ...(disputes.size ? { numericDisputes: [...disputes.values()].sort(order) } : {}),
     ...(keepRuns ? { numericRunHistory: numericEvidence
@@ -392,7 +411,7 @@ export function cli(argv) {
     must(values.receipts === undefined, "choose either --receipt files or one --receipts array");
     must(values.receipt.every(isText), "each --receipt needs a filename");
     must(values.receipt.length <= checkedFreeze(frozen).rubric.lenses.length, "provide at most one receipt per routed lens");
-    receipts = values.receipt.map(readJson);
+    receipts = values.receipt.map((path, i) => atReceipt(i + 1, () => readJson(path)));
   } else {
     must(values.receipts !== undefined, "provide --receipt FILE for each returned receipt or --receipts ARRAY_FILE");
     receipts = readJson(required("receipts"));

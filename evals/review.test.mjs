@@ -62,6 +62,40 @@ test("assess accepts separate returned receipts with the same verdict as the com
   }
 });
 
+test("assess errors identify receipt positions in file and array order", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cold-read-positions-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  save("frozen", frozen);
+  writeFileSync(join(dir, "draft"), artifact);
+  writeFileSync(join(dir, "request"), request);
+  const [first, second, last] = successful().reverse();
+  save("first", first);
+  save("second", second);
+  const files = ["--receipt", "first", "--receipt", "second", "--receipt", "last"];
+  function refused(args, pattern) {
+    const result = spawnSync(process.execPath, [cli, "assess", "--frozen", "frozen", "--artifact", "draft",
+      "--request", "request", "--round", "1", "--ledger", ...args], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, pattern);
+    assert.doesNotMatch(result.stderr, /Reader|Private/);
+  }
+  for (const [invalid, pattern] of [
+    [{ ...last, artifactId: "0".repeat(64) }, /receipt 3: .*artifactId/],
+    [first, /receipt 3: .*duplicate receipt lens.*receipt 1/],
+    [{ ...last, reader: second.reader.toLowerCase() }, /receipt 3: .*fresh reader.*receipt 2/],
+  ]) {
+    save("last", invalid);
+    save("all", [first, second, invalid]);
+    refused(files, pattern);
+    refused(["--receipts", "all"], pattern);
+  }
+  writeFileSync(join(dir, "last"), "Private unfinished receipt");
+  refused(files, /receipt 3: invalid JSON input/);
+});
+
 test("freeze checks tier, cardinality, duplicated rules and distinct lenses", () => {
   assert.equal(freeze({ ...full, criteria: criteria.map((c) => ({ ...c, numeric: c.numeric ?? false })) }).rubricId, frozen.rubricId);
   assert.throws(() => freeze({ ...full, criteria: criteria.slice(1) }), /3 to 6/);
