@@ -139,8 +139,9 @@ function priorRunHistory(prior, numericIds, disputes) {
   return { ids: new Set([...byCriterion.values()].map((value) => value.toLowerCase())), complete };
 }
 
-// Case journals can supply verified arithmetic discrepancies from their stored first round.
-export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior, request }, priorRecomputes = []) {
+// Case journals track executions separately. Their report bytes must stay stable on replay.
+export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior, request },
+  priorRecomputes = [], { journal = false } = {}) {
   const { rubric, rubricId } = checkedFreeze(frozen);
   must(Array.isArray(receipts) && Array.isArray(numericEvidence), "receipts and numericEvidence must be arrays");
   const usesBrief = rubric.lenses.includes("brief");
@@ -155,7 +156,6 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   if (round === 1) must(prior === undefined, "prior review is only allowed for round 2");
   else {
     record(prior, "prior review", ["format", "rubricId", "artifactId", "tier", "round", "verdict", "readers", "received", "required", "failures", "unchecked", "regression", "briefId", "unresolvedPrior"], ["numericDisputes", "numericRunHistory"]);
-    must(!Object.hasOwn(prior, "numericRunHistory") || Object.hasOwn(prior, "numericDisputes"), "unexpected numeric run history without a dispute");
     if (Object.hasOwn(prior, "numericDisputes")) {
       must(Array.isArray(prior.numericDisputes) && prior.numericDisputes.length > 0, "invalid prior numeric disputes");
       for (const dispute of prior.numericDisputes) {
@@ -163,7 +163,6 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
         must(!disputes.has(dispute.criterion), "duplicate prior numeric dispute");
         disputes.set(dispute.criterion, dispute);
       }
-      history = priorRunHistory(prior, numericIds, disputes);
     }
     must(prior.format === format && prior.rubricId === rubricId && prior.round === 1 && prior.tier === "FULL" && prior.briefId === briefId &&
       prior.verdict === "BLOCKED" && Array.isArray(prior.failures) && (prior.failures.length > 0 || priorRecomputes.length > 0 || disputes.size > 0) &&
@@ -175,6 +174,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
       expected.get(f.lens).findings.some(({ criterion }) => criterion === f.criterion) && isText(f.quote) && isText(f.note)) &&
       new Set(prior.failures.map((f) => json([f.lens, f.criterion]))).size === prior.failures.length,
     "prior review has invalid failures");
+    if (!journal || disputes.size) history = priorRunHistory(prior, numericIds, disputes);
     must(typeof prior.artifactId === "string" && digest.test(prior.artifactId) && prior.artifactId !== artifactId, "round 2 requires revised artifact text");
     must(Array.isArray(prior.readers) && prior.readers.length === rubric.lenses.length &&
       prior.readers.every((reader) => typeof reader === "string" && id.test(reader)) &&
@@ -207,11 +207,11 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
     must(!closed.has(evidence.criterion), "unexpected or duplicate numeric evidence");
     must(!Object.hasOwn(evidence, "matchesArtifact") || typeof evidence.matchesArtifact === "boolean", "matchesArtifact must be boolean");
     if (history) {
+      must(history.complete, "reassess round 1 with its original inputs to retain all operator run IDs before rechecking calculations");
       must(!history.ids.has(evidence.executionId.toLowerCase()), "rechecking the revised artifact needs a fresh operator run ID");
     }
     const previous = disputes.get(evidence.criterion);
     if (previous && evidence.matchesArtifact === true) {
-      must(history.complete, "reassess round 1 with its original inputs to retain all operator run IDs before clearing this dispute");
       resolvedCalculations.push({ criterion: evidence.criterion, priorArtifactId: previous.artifactId,
         priorExecutionId: previous.executionId, executionId: evidence.executionId });
     }
@@ -240,12 +240,13 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   }
   const verdict = failures.length || unresolvedPrior.length || disputes.size || (rubric.paidArithmetic && numericUnchecked)
     ? "BLOCKED" : unchecked.length ? "PASS WITH NOTES" : "CLEAN";
+  const keepRuns = round === 1 && (disputes.size || (!journal && rubric.tier === "FULL" && failures.length && numericEvidence.length));
   return {
     format, rubricId, artifactId, briefId, tier: rubric.tier, round, verdict,
     readers: [...readers].sort(), received: [...seen].sort(), required: [...expected.keys()].sort(),
     failures: failures.sort(order), unchecked: unchecked.sort(order), unresolvedPrior, regression,
     ...(disputes.size ? { numericDisputes: [...disputes.values()].sort(order) } : {}),
-    ...(round === 1 && disputes.size ? { numericRunHistory: numericEvidence
+    ...(keepRuns ? { numericRunHistory: numericEvidence
       .map(({ criterion, executionId }) => ({ criterion, executionId })).sort(order) } : {}),
     ...(resolvedCalculations.length ? { resolvedCalculations: resolvedCalculations.sort(order) } : {}),
   };

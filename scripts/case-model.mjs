@@ -97,7 +97,7 @@ function assessment(state, version, receipts, numericEvidence) {
   const report = assess({
     frozen: state.frozen, round: version.round, artifact: version.artifact,
     request: state.request, receipts, numericEvidence: checks, prior
-  }, carried);
+  }, carried, { journal: true });
   const mismatches = numericEvidence.filter((item) => !item.matchesArtifact);
   if (mismatches.length) {
     report.verdict = "BLOCKED";

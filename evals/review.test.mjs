@@ -205,6 +205,47 @@ test("clearing one operator discrepancy leaves the other one open on an unpaid r
   assert.equal(assessText(2, revised, incomplete, []).verdict, "BLOCKED");
 });
 
+test("a quoted failure also requires fresh calculations when the total had matched", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cold-read-quoted-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  save("frozen.json", frozen);
+  writeFileSync(join(dir, "brief.txt"), request);
+  const first = successful();
+  first[1].findings[1] = { criterion: "date", status: "FAIL", quote: "Friday", note: "Which Friday?" };
+  const prior = run({ receipts: first });
+  const revised = artifact.replace("Friday", "4 December");
+  const receipts = full.lenses.map((lens, i) => good(lens, "Fresh" + i, revised, 2));
+  save("second.json", receipts);
+  writeFileSync(join(dir, "revision.md"), revised);
+  function recheck(report, executionId) {
+    save("first.json", report);
+    save("numbers.json", executionId ? [{ criterion: "price", executionId, artifactId: receipts[0].artifactId,
+      note: "Recomputed the sum.", matchesArtifact: true }] : []);
+    return spawnSync(process.execPath, [cli, "assess", "--round", "2", "--prior", "first.json",
+      "--frozen", "frozen.json", "--request", "brief.txt", "--artifact", "revision.md",
+      "--receipts", "second.json", "--numeric-evidence", "numbers.json"], { cwd: dir, encoding: "utf8" });
+  }
+  const stale = recheck(prior, "oPERATOR1");
+  assert.equal(stale.status, 1);
+  assert.equal(stale.stdout, "");
+  assert.match(stale.stderr, /fresh operator run/);
+  assert.deepEqual(prior.numericRunHistory, [{ criterion: "price", executionId: "Operator1" }]);
+  assert.doesNotMatch(JSON.stringify(ledger(prior)), /Operator1/);
+  assert.equal(JSON.parse(recheck(prior, "Operator2").stdout).verdict, "CLEAN");
+  const legacy = { ...prior };
+  delete legacy.numericRunHistory;
+  const missing = recheck(legacy, "Operator2");
+  assert.equal(missing.status, 1);
+  assert.equal(missing.stdout, "");
+  assert.match(missing.stderr, /reassess round 1/);
+  assert.match(recheck({ ...prior, numericRunHistory: [] }, "Operator2").stderr, /incomplete prior/);
+  assert.equal(recheck(legacy).status, 2);
+  assert.equal(recheck(run({ receipts: first, numericEvidence: [] }), "Operator1").status, 0);
+  assert.equal(run().numericRunHistory, undefined);
+});
+
 test("round two demands real revision and fresh distinct reader IDs", () => {
   const first = successful();
   first[1].findings[1] = { criterion: "date", status: "FAIL", quote: "Friday", note: "Date ambiguous" };
