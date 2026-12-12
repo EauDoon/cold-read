@@ -200,6 +200,31 @@ test("ambiguous case options cannot select another journal or record a handoff",
   assert.match(left.run("handoff", args, 1), /tip differs/);
 });
 
+test("status distinguishes a final block from a release needing note acknowledgment", (t) => {
+  for (const blocked of [true, false]) {
+    const { run, receipt, file } = workspace(t);
+    assert.deepEqual(run("status").availableDecisions, ["hold"]);
+    run("handoff", ["--lens", "all"]);
+    const review = receipt("all", "ReaderA", blocked);
+    if (!blocked) review.findings[0].status = "UNCHECKED";
+    run("receipt", ["--file", file("review", review)]);
+    const { reportId } = run("assess", [], blocked ? 2 : 0);
+    const status = run("status");
+    assert.equal(status.reportId, reportId);
+    assert.deepEqual(status.availableDecisions, blocked ? ["hold"] : ["hold", "release"]);
+    assert.match(status.next, blocked ? /no revisions/ : /acknowledge/);
+    const decision = run("decision-template");
+    Object.assign(decision, { decision:"release", operator:"Op", reason:"Reviewed" });
+    const close = (code) => run("close", ["--bind-case", "--file", file("decision", decision)], code);
+    close(1);
+    assert.deepEqual(run("status"), status);
+    if (blocked) decision.decision = "hold";
+    else decision.acknowledgeNotes = true;
+    close(0);
+    assert.deepEqual(run("status").availableDecisions, []);
+  }
+});
+
 test("a manual LITE review survives early assessment, retries, close and verified restore", (t) => {
   const { dir, root, file, run, receipt } = workspace(t);
   const early = run("preview");
@@ -276,10 +301,13 @@ test("FULL case freezes the brief, validates quoted failures, retains both round
     const close = { reportId, decision:"release", operator:"Operator", reason:"verified in worksheet", acknowledgeNotes:false };
     if (round === 1) {
       assert.equal(report.verdict,"BLOCKED");
+      assert.deepEqual(run("status").availableDecisions, ["hold"]);
+      assert.match(run("status").next, /revise/);
       assert.equal(report.numericRunHistory, undefined); // Execution IDs already live in the case journal.
       assert.ok(report.unchecked.some((item) => item.note.includes("differs from the artifact")));
       run("close", ["--file",file("close",close)],1);
     } else {
+      assert.deepEqual(run("status").availableDecisions, ["hold", "release"]);
       assert.equal(report.regression.fixed,1);
       assert.equal(report.verdict,"CLEAN");
       assert.equal(run("inspect", ["--round","1"]).artifactId,prior);
@@ -337,6 +365,7 @@ test("a date correction requires fresh executions even when the first calculatio
   const resumed = join(root, "resumed");
   run("restore", ["--file", file("previous", legacy), "--expect-tip", legacy.tip], 0, resumed);
   assert.deepEqual(run("status", [], 0, resumed).staleCalculations, ["sum"]);
+  assert.deepEqual(run("status", [], 0, resumed).availableDecisions, ["hold"]);
   const old = run("preview", [], 2, resumed);
   assert.deepEqual(old.releaseBlockedByCalculations, ["sum"]);
   assert.match(run("assess", [], 1, resumed), /correct reused/);

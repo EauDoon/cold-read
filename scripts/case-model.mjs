@@ -403,6 +403,7 @@ export function summary(state) {
   const pendingRechecks = pending(v).map((r) => ({ requestId: r.requestId, lens: r.lens, criterion: r.criterion,
     phase: r.reply ? "awaiting-operator" : "awaiting-reader",
     stale: activeRecordId(v, "receipt", activeReceipt(v, r.lens)) !== r.previousId }));
+  const availableDecisions = v && !state.closure && !migrationRequired ? ["hold"] : [];
   let next = "add an artifact version";
   if (state.withdrawal) next = "keep this release withdrawn and review any replacement in a new case";
   else if (state.closure) next = "closed";
@@ -413,7 +414,12 @@ export function summary(state) {
     const revisable = v.round === 1 && state.frozen.rubric.tier === "FULL" && (v.report.failures.length || v.evidence.some((e) => !e.matchesArtifact)) && !pendingReceipt.length;
     if (revisable) next = "revise the artifact or close the case on hold";
     else if (replacement.length) next = "resolve the outstanding replacement checks or close on hold";
-    else next = "record the operator closure";
+    else if (v.report.verdict === "BLOCKED" || pendingReceipt.length) {
+      next = "resolve the block on this draft or close on hold (no revisions available for this assessment)";
+    } else {
+      availableDecisions.push("release");
+      next = v.report.verdict === "CLEAN" ? "release or close on hold" : "acknowledge notes to release or close on hold";
+    }
   } else if (v) {
     if (pendingDispatch.length) next = "prepare the remaining lens handoffs";
     else if (pendingReceipt.length) next = "import the remaining receipts";
@@ -424,7 +430,7 @@ export function summary(state) {
   return { ...(stale.length ? { staleCalculations: stale } : {}),
     ...(replacement.length ? { releaseBlockedByReplacement: replacement } : {}),
     ...(state.replacement ? { replacementOf: state.replacement.withdrawalTip } : {}), ...(migrationRequired ? { migrationRequired } : {}), ...(v?.rechecks ? { pendingRechecks } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
-    reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: effectiveDecision(state), next };
+    reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: effectiveDecision(state), availableDecisions, next };
 }
 
 export function exportLedger(state) {

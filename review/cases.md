@@ -136,6 +136,8 @@ The previous record ID expires when its correction is applied. Retrying the most
 
 ## Close and export
 
+Check `status` before closing. The `availableDecisions` list shows which decisions the operator can record now. It stays empty before the first draft, while an upgrade is required and after closure or withdrawal. An open draft can be put on `hold` even if review is incomplete. A blocked first FULL round may allow revision. When `next` says no revisions are available, resolve outstanding issues on the same draft or close on hold. If `release` is available with notes, acknowledge them in the decision.
+
 After reviewing the assessment, prepare a decision for that exact journal state. For an incomplete round, review the preview before preparing a hold.
 
 ```sh
