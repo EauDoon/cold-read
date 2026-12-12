@@ -2,7 +2,7 @@ import { closeSync, constants, fsyncSync, fstatSync, linkSync, lstatSync, mkdtem
   readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { hash, requireCase, transition } from "./case-model.mjs";
+import { checkRevisionWrite, hash, requireCase, transition } from "./case-model.mjs";
 
 const format = "cold-read.case/1";
 const MiB = 1024 * 1024;
@@ -133,6 +133,7 @@ export function openCase(dir, data) {
 }
 
 export function append(dir, snapshot, kind, data) {
+  checkRevisionWrite(snapshot.state, kind, data);
   commitEvent(dir, snapshot, envelope(snapshot.events.length + 1, snapshot.tip, kind, data));
 }
 

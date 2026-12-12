@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { parseInputJson } from "./review.mjs";
 import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
-import { current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
+import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hash, needsUpgrade, preview, records, requireCase, summary } from "./case-model.mjs";
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens"],
@@ -145,11 +145,16 @@ function run([command, ...args]) {
     }
     case "preview":
     case "assess": {
-      if (command === "assess" && !current(state).report) save("assess", {});
+      if (command === "assess") {
+        if (current(state).report) checkRevisionWrite(state, "assess", {});
+        else save("assess", {});
+      }
       const report = preview(state);
-      const outstanding = state.closure ? 0 : (summary(state).pendingRechecks?.length ?? 0);
+      const status = summary(state);
+      const outstanding = state.closure ? 0 : (status.pendingRechecks?.length ?? 0);
       return { reportId: hash(JSON.stringify(report)), report, finalized: Boolean(current(state).report),
         ...(state.withdrawal ? { decision: "withdrawn", withdrawalTip: state.withdrawal.withdrawalTip } : {}),
+        ...(status.staleCalculations ? { releaseBlockedByCalculations: status.staleCalculations } : {}),
         ...(outstanding ? { releaseBlockedByRechecks: outstanding } : {}) };
     }
     case "close": {
@@ -165,7 +170,8 @@ function run([command, ...args]) {
 try {
   const result = run(process.argv.slice(2));
   console.log(typeof result === "string" ? result : JSON.stringify(result, null, 2));
-  if (["assess", "preview"].includes(process.argv[2]) && (result.report?.verdict === "BLOCKED" || result.releaseBlockedByRechecks || result.decision === "withdrawn")) process.exitCode = 2;
+  if (["assess", "preview"].includes(process.argv[2]) && (result.report?.verdict === "BLOCKED" || result.releaseBlockedByRechecks ||
+    result.releaseBlockedByCalculations || result.decision === "withdrawn")) process.exitCode = 2;
 } catch (error) {
   console.error("cold-read case:", error instanceof SyntaxError ? "invalid JSON input" : error.message);
   process.exitCode = 1;

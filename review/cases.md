@@ -73,6 +73,10 @@ Preview can be rerun while work is pending. Assessment finalizes the round when 
 
 A finalized FULL first round can start a revision when a reader quotes a failure or an operator records a calculation that differs from the artifact. Each disputed numeric criterion carries into the revised round even if every reader passed it. Recompute it on the revised artifact with a fresh execution ID. The new assessment lists required, fixed and unresolved criteria under `numericRegression`. A missing recompute blocks finalization. A second mismatch produces a BLOCKED report. Keep the first-round report and apply the fix to a new draft. Run `version` with the revised file. All handoffs, receipts and numeric evidence for round two must concern its new fingerprint. Assign fresh readers. Inspect prior versions by round number. The case allows one LITE round or two FULL rounds.
 
+Give every round-two calculation a fresh execution ID, even if the only change was a date or wording. The case checks new records and corrections against all first-round IDs, including superseded ones, ignoring letter case. A reused ID exits 1 and leaves the journal unchanged.
+
+When you resume an older open revision, check `status` for `staleCalculations`. These criteria have a reused first-round ID. A previous report remains available for inspection. Until you correct the affected records, `preview` exits 2 and lists them under `releaseBlockedByCalculations`. Assessment and release are blocked. Rerun those calculations, use `correct` below to replace their records and reassess, or close on hold. Closed cases retain their original audit tips and decisions.
+
 ## Correct an accepted record
 
 When the draft is correct but an operator transcribed a source record incorrectly, run `records` to identify the active receipt or calculation. Use `inspect` for its private contents. A correction is an additional journal event on the current, open artifact version. It preserves the previous record, operator, reason and any finalized assessment it superseded.

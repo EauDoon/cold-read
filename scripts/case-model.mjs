@@ -76,9 +76,28 @@ function freshRun(state, entry) {
   return !historical.some((old) => old.executionId.toLowerCase() === entry.executionId.toLowerCase());
 }
 
+// Retain the historical rule when replaying sealed reports and earlier backups.
 function checkRecompute(state, version, entry) {
   if (version.trackRecomputes && disputedInFirstRound(state).some((item) => item.criterion === entry.criterion)) {
     requireCase(typeof entry.executionId === "string" && freshRun(state, entry), "record a fresh operator execution for the revised artifact");
+  }
+}
+
+function staleCalculations(state) {
+  const v = state.versions.at(-1);
+  if (state.closure || v?.round !== 2) return [];
+  return v.evidence.filter((entry) => !freshRun(state, entry)).map((entry) => entry.criterion);
+}
+
+// Enforce the stricter rule on new writes without rewriting historical events.
+export function checkRevisionWrite(state, kind, data) {
+  if (state.closure || state.versions.at(-1)?.round !== 2) return;
+  if (kind === "evidence" || (kind === "correct" && data?.target === "evidence")) {
+    const entry = kind === "evidence" ? data : data.replacement;
+    requireCase(typeof entry?.executionId === "string" && freshRun(state, entry), "record a fresh operator execution for the revised artifact");
+  }
+  if (kind === "assess" || (kind === "close" && data?.decision === "release")) {
+    requireCase(!staleCalculations(state).length, "correct reused first-round executions with fresh calculations before assessment or release");
   }
 }
 
@@ -371,8 +390,9 @@ export function summary(state) {
   const pendingDispatch = required.filter((lens) => !v?.dispatched.includes(lens));
   const pendingReceipt = required.filter((lens) => !v?.receipts.some((r) => r.lens === lens));
   const carried = v?.trackRecomputes ? disputedInFirstRound(state).map((item) => item.criterion) : [];
+  const stale = staleCalculations(state);
   const pendingEvidence = state.frozen.rubric.criteria.filter((c) => c.numeric &&
-    !v?.evidence.some((e) => e.criterion === c.id && (!carried.includes(c.id) || freshRun(state, e)))).map((c) => c.id);
+    (stale.includes(c.id) || !v?.evidence.some((e) => e.criterion === c.id))).map((c) => c.id);
   const migrationRequired = needsUpgrade(state);
   const pendingRechecks = pending(v).map((r) => ({ requestId: r.requestId, lens: r.lens, criterion: r.criterion,
     phase: r.reply ? "awaiting-operator" : "awaiting-reader",
@@ -381,6 +401,7 @@ export function summary(state) {
   if (state.withdrawal) next = "keep this release withdrawn and review any replacement in a new case";
   else if (state.closure) next = "closed";
   else if (migrationRequired) next = "upgrade the open 2.0 round before continuing";
+  else if (stale.length) next = "correct reused execution IDs with fresh calculations or close on hold";
   else if (pendingRechecks.length) next = "resolve outstanding finding rechecks";
   else if (v?.report) {
     const revisable = v.round === 1 && state.frozen.rubric.tier === "FULL" && (v.report.failures.length || v.evidence.some((e) => !e.matchesArtifact)) && !pendingReceipt.length;
@@ -392,7 +413,8 @@ export function summary(state) {
       ? "record the required independent recomputes or close on hold" : "record independent recomputes or assess with unchecked criteria";
     else next = "assess the round";
   }
-  return { ...(state.replacement ? { replacementOf: state.replacement.withdrawalTip } : {}), ...(migrationRequired ? { migrationRequired } : {}), ...(v?.rechecks ? { pendingRechecks } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
+  return { ...(stale.length ? { staleCalculations: stale } : {}),
+    ...(state.replacement ? { replacementOf: state.replacement.withdrawalTip } : {}), ...(migrationRequired ? { migrationRequired } : {}), ...(v?.rechecks ? { pendingRechecks } : {}), round: v?.round ?? 0, artifactId: v?.artifactId ?? null, pendingDispatch, pendingReceipt, pendingEvidence,
     reportId: v?.report ? hash(JSON.stringify(v.report)) : null, verdict: v?.report?.verdict ?? null, decision: effectiveDecision(state), next };
 }
 

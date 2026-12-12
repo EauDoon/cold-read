@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -125,6 +125,74 @@ test("FULL case freezes the brief, validates quoted failures, retains both round
     }
     prior = state.artifactId;
   }
+});
+
+test("a date correction requires fresh executions even when the first calculation matched", (t) => {
+  const { root, file, run, receipt } = workspace(t, full);
+  function readers(round) {
+    for (const lens of full.lenses) {
+      run("handoff", ["--lens", lens]);
+      const form = receipt(lens, "R" + round + lens);
+      if (round === 1 && lens === "consistency") {
+        form.findings[1] = { criterion: "due", status: "FAIL", quote: "Monday", note: "Which Monday?" };
+      }
+      run("receipt", ["--file", file("reader", form)]);
+    }
+  }
+  const submit = (kind, data, code = 0) => run(kind, ["--file", file("record", data)], code);
+  const calculation = (artifactId, executionId) => ({ artifactId, executionId, criterion: "sum",
+    inputs: "1 and 2", method: "addition", result: "3", matchesArtifact: true, note: "Total checked" });
+  function correction(round, replacement) {
+    const previousId = run("records").find((item) => item.target === "evidence").recordId;
+    return { round, previousId, artifactId: replacement.artifactId, target: "evidence",
+      operator: "Coordinator", reason: "Corrected run reference", replacement };
+  }
+  readers(1);
+  const first = run("status").artifactId;
+  submit("evidence", calculation(first, "Original"));
+  submit("correct", correction(1, calculation(first, "Updated")));
+  run("assess", [], 2);
+  const { artifactId } = run("version", ["--artifact", file("revision", "Evidence total 3 on Monday 10 June")]);
+  readers(2);
+  const tip = run("audit");
+  for (const id of ["original", "UPDATED"]) {
+    assert.match(submit("evidence", calculation(artifactId, id), 1), /fresh operator/);
+    assert.deepEqual(run("audit"), tip);
+  }
+  // Earlier versions accepted a reused calculation and finalized this round.
+  const path = join(root, "prior-version");
+  run("backup", ["--file", path]);
+  const legacy = JSON.parse(readFileSync(path, "utf8"));
+  for (const [kind, data] of [["evidence", calculation(artifactId, "Updated")], ["assess", {}]]) {
+    const event = { format: legacy.format, seq: legacy.events.length + 1, previous: legacy.tip,
+      time: new Date().toISOString(), kind, data };
+    legacy.tip = createHash("sha256").update(JSON.stringify(event)).digest("hex");
+    legacy.events.push({ ...event, digest: legacy.tip });
+  }
+  const resumed = join(root, "resumed");
+  run("restore", ["--file", file("previous", legacy), "--expect-tip", legacy.tip], 0, resumed);
+  assert.deepEqual(run("status", [], 0, resumed).staleCalculations, ["sum"]);
+  const old = run("preview", [], 2, resumed);
+  assert.deepEqual(old.releaseBlockedByCalculations, ["sum"]);
+  assert.match(run("assess", [], 1, resumed), /correct reused/);
+  const release = { decision: "release", operator: "Owner", reason: "Reviewed", reportId: old.reportId, acknowledgeNotes: false };
+  assert.match(run("close", ["--file", file("release", release)], 1, resumed), /correct reused/);
+  assert.equal(run("audit", [], 0, resumed).tip, legacy.tip);
+
+  const fresh = calculation(artifactId, "NewRun");
+  submit("evidence", fresh);
+  const clean = run("assess");
+  assert.equal(clean.report.verdict, "CLEAN");
+  const assessed = run("audit");
+  assert.match(submit("correct", correction(2, calculation(artifactId, "Updated")), 1), /fresh operator/);
+  assert.deepEqual(run("audit"), assessed);
+  assert.deepEqual(run("assess"), clean);
+  const backup = join(root, "saved");
+  const restored = join(root, "restored");
+  run("backup", ["--file", backup]);
+  run("restore", ["--file", backup, "--expect-tip", assessed.tip], 0, restored);
+  assert.deepEqual(run("audit", [], 0, restored), assessed);
+  assert.deepEqual(run("assess", [], 0, restored), clean);
 });
 
 test("incomplete work can be closed explicitly on hold; journal damage fails closed", (t) => {
