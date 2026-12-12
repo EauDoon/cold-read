@@ -189,7 +189,13 @@ function run([command, ...args]) {
       const v = current(state);
       requireCase(!state.closure, "case is closed");
       if (change?.target === "receipt" || change?.target === "evidence") checkBinding(change.replacement, change.target);
-      if (v.corrections?.at(-1)?.changeId !== hash(JSON.stringify(change))) save("correct", change);
+      const latest = v.corrections?.at(-1);
+      if (latest) {
+        // Compare the submitted fields, keeping the original serialized event and its fingerprint intact.
+        const { original, savedReport, changeId, ...submitted } = latest;
+        if (equal(submitted, change)) break;
+      }
+      save("correct", change);
       break;
     }
     case "version":

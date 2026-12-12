@@ -37,6 +37,34 @@ function workspace(t, rubric = lite) {
   return { root, dir, file, run, receipt };
 }
 
+function checkCorrectionAfterRestore({ root, run, file }, input, tip) {
+  const backup = join(root, "corrected-backup");
+  const copy = join(root, "corrected-copy");
+  run("backup", ["--file", backup]);
+  run("restore", ["--file", backup, "--expect-tip", tip], 0, copy);
+  const before = run("audit", [], 0, copy);
+  const records = run("records", [], 0, copy);
+  const change = JSON.parse(readFileSync(input[1], "utf8"));
+  const reverse = (value) => Object.fromEntries(Object.entries(value).reverse());
+  const retry = (data, code = 0) => run("correct", ["--file", file("retry", data), "--bind-case"], code, copy);
+  assert.equal(retry(reverse(change)).tip, tip);
+  const nested = { ...change, replacement: reverse(change.replacement) };
+  if (nested.replacement.findings) nested.replacement.findings = nested.replacement.findings.map(reverse);
+  assert.equal(retry(nested).tip, tip);
+  for (const edit of [{ reason: "Another reason" }, { operator: "Other" }, { extra: true }]) {
+    retry({ ...nested, ...edit }, 1);
+  }
+  const replacement = nested.replacement;
+  retry({ ...nested, replacement: { ...replacement, caseVersionId: "0".repeat(64) } }, 1);
+  if (replacement.findings) {
+    retry({ ...nested, replacement: { ...replacement, findings: [...replacement.findings].reverse() } }, 1);
+  } else {
+    retry({ ...nested, replacement: { ...replacement, result: "4" } }, 1);
+  }
+  assert.deepEqual(run("records", [], 0, copy), records);
+  assert.deepEqual(run("audit", [], 0, copy), before);
+}
+
 test("bound receipts stay with their case version across handoffs, retries and restore", (t) => {
   const left = workspace(t);
   const right = workspace(t);
@@ -75,6 +103,7 @@ test("bound receipts stay with their case version across handoffs, retries and r
   assert.equal(left.run("audit").tip, accepted.tip);
   const corrected = left.run("correct", [...correction(pin), "--bind-case"]);
   assert.equal(left.run("correct", correction(pin)).tip, corrected.tip);
+  checkCorrectionAfterRestore(left, correction(pin), corrected.tip);
   assert.match(left.run("correct", correction(other), 1), /case version/);
   assert.equal(left.run("audit").tip, corrected.tip);
 });
@@ -116,6 +145,7 @@ test("calculation templates bind evidence and corrections to one case version", 
   assert.equal(left.run("audit").tip, accepted.tip);
   const corrected = left.run("correct", [...correction(caseVersionId), "--bind-case"]);
   assert.equal(left.run("correct", correction(caseVersionId)).tip, corrected.tip);
+  checkCorrectionAfterRestore(left, correction(caseVersionId), corrected.tip);
   assert.match(left.run("correct", correction(other.tip), 1), /case version/);
   assert.equal(left.run("audit").tip, corrected.tip);
 });
