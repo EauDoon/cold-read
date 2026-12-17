@@ -10,6 +10,7 @@ const commands = {
   "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request", "expect-reply"],
   "finding-decision-template": ["lens", "criterion", "expect-request"], "finding-decide": ["file", "bind-case"],
+  "finding-set": ["lens", "requests"],
   "finding-check": ["file", "expect-request", "pin-reply"],
   "finding-review": ["expect-request"], "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
@@ -27,6 +28,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   decision-template --case DIR
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
   finding-request --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID] (with --expect-request, read the pending packet without creating a request)
+  finding-set --case DIR --lens LENS --requests ID,ID[,ID...] (share one draft across pending requests)
   finding-check --case DIR --file FILE --expect-request REQUEST_ID [--pin-reply] (check against the case without recording)
   finding-submit --case DIR --file FILE [--expect-request REQUEST_ID] [--expect-reply REPLY_ID]
   finding-review --case DIR --expect-request REQUEST_ID (private comparison for one pending request)
@@ -127,6 +129,23 @@ function run([command, ...args]) {
       if (!current(state).migration) save("upgrade", {});
       break;
     case "records": return records(current(state));
+    case "finding-set": {
+      requireCase(!state.closure, "case is closed");
+      const lens = required("lens");
+      const ids = required("requests").split(",");
+      requireCase(ids.length >= 2 && ids.length <= 6 && new Set(ids).size === ids.length &&
+        ids.every((id) => /^[a-f0-9]{64}$/.test(id)), "supply two to six distinct request IDs separated by commas");
+      const pending = summary(state).pendingRechecks ?? [];
+      const requests = ids.map((id, index) => {
+        const row = pending.find((r) => r.requestId === id);
+        requireCase(row?.lens === lens && row.phase === "awaiting-reader",
+          "request " + (index + 1) + " must be awaiting this lens on the current receipt");
+        const { requestId, criterion } = findingPacket(state, row);
+        return { requestId, criterion };
+      });
+      const { artifact, artifactId, round } = current(state);
+      return { format: "cold-read.finding-set/1", artifact, artifactId, round, lens, requests };
+    }
     case "finding-review": {
       requireCase(!state.closure, "case is closed");
       const requestId = required("expect-request");

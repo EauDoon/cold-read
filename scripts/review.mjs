@@ -82,6 +82,29 @@ export function template(frozen, artifact, round, lens, request) {
   };
 }
 
+function selectFinding(packet, expected) {
+  if (packet?.format !== "cold-read.finding-set/1") return packet;
+  record(packet, "finding set", ["format", "artifactId", "artifact", "round", "lens", "requests"]);
+  const { artifactId, artifact, round, lens, requests } = packet;
+  must(expected !== undefined, "select one request with --expect-request");
+  must(lens !== "brief" && Array.isArray(requests) && requests.length >= 2 && requests.length <= 6,
+    "invalid finding set");
+  const ids = new Set();
+  const criteria = new Set();
+  let selected;
+  for (const row of requests) {
+    record(row, "finding assignment", ["requestId", "criterion"]);
+    const single = { format: "cold-read.finding-request/1", artifactId, artifact, round, lens, ...row };
+    findingReplyTemplate(single);
+    must(!ids.has(row.requestId) && !criteria.has(row.criterion.id), "duplicate finding assignment");
+    ids.add(row.requestId);
+    criteria.add(row.criterion.id);
+    if (row.requestId === expected) selected = single;
+  }
+  must(selected, "finding set has no matching request");
+  return selected;
+}
+
 function findingReplyTemplate(packet) {
   record(packet, "finding request", ["format", "requestId", "artifactId", "artifact", "round", "lens", "criterion"], ["request"]);
   const { format, requestId, artifactId, artifact, round, lens, criterion, request } = packet;
@@ -387,8 +410,8 @@ export function cli(argv) {
   };
   if (command === "freeze") return { output: freeze(readJson(required("rubric"))), exit: 0 };
   if (command === "finding-reply-template" || command === "check-finding-reply") {
-    const packet = readJson(required("file"));
     const expected = values["expect-request"];
+    const packet = selectFinding(readJson(required("file")), expected);
     if (expected !== undefined) {
       must(digest.test(expected), "--expect-request needs one lowercase SHA-256 digest");
       must(packet?.requestId === expected, "finding packet differs from the expected request ID");

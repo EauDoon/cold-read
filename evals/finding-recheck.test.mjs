@@ -665,3 +665,58 @@ test("a checked finding file can be matched byte for byte on a restored case", a
   assert.deepEqual(restored.inspect().rechecks[0].reply, reply);
   assert.deepEqual(c.run("audit"), before);
 });
+
+test("one shared draft preserves each open request without mixing readers or changing the case", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("selections", true);
+  const a = c.request("evidence", "total");
+  const b = c.request("evidence", "dates");
+  const d = c.request("evidence", "scope");
+  const other = c.request("brief", "brief");
+  const before = c.run("audit");
+  const readSet = (target, ids, code, extra = []) => target.run("finding-set",
+    ["--lens", "evidence", "--requests", ids.map(r => r.requestId).join(","), ...extra], code);
+  const packet = readSet(c, [b, a], 0, ["--expect-tip", before.tip]);
+  assert.deepEqual(packet, {format:"cold-read.finding-set/1", artifact:draft, artifactId:a.artifactId,
+    lens:"evidence", round:1, requests:[b, a].map(({requestId, criterion}) => ({requestId, criterion}))});
+  assert.doesNotMatch(JSON.stringify(packet), /PRIVATE_SCOPE|PRIVATE_BRIEF|PrivateOriginal|PRIVATE_ORIGINAL_NOTE/);
+  for (const invalid of [[a], [a, a], [other, a], [a, {requestId:"0".repeat(64)}]]) readSet(c, invalid, 1);
+  readSet(c, [a, b], 1, ["--requests", a.requestId]);
+  assert.deepEqual(c.run("audit"), before);
+  const file = join(ctx.root, "copy.json");
+  c.run("backup", ["--file", file]);
+  const copy = ctx.access(join(ctx.root, "restored"));
+  copy.run("restore", ["--file", file, "--expect-tip", before.tip]);
+  assert.deepEqual(readSet(copy, [b, a]), packet);
+
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const read = (data, id, reply) => spawnSync(process.execPath, [cli,
+    reply ? "check-finding-reply" : "finding-reply-template", "--file", ctx.file("packet", data),
+    ...(id ? ["--expect-request", id] : []), ...(reply ? ["--reply", ctx.file("reply", reply)] : [])],
+    { encoding:"utf8" });
+  for (const request of [b, a]) {
+    const result = read(packet, request.requestId);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, read(request, request.requestId).stdout);
+    const reply = JSON.parse(result.stdout);
+    reply.reader = "PrivateOriginalevidence";
+    Object.assign(reply.finding, {status:"PASS", note:"Rechecked"});
+    assert.equal(read(packet, request.requestId, reply).status, 0);
+    assert.equal(read(packet, request === a ? b.requestId : a.requestId, reply).status, 1);
+    copy.submit("finding-submit", reply);
+  }
+  for (const result of [read(packet), read(packet, d.requestId),
+    read({...packet, artifact:"Edited"}, a.requestId),
+    read({...packet, requests:[packet.requests[0], packet.requests[0]]}, b.requestId)]) {
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+  }
+  const answered = copy.run("audit");
+  readSet(copy, [a, d], 1);
+  assert.deepEqual(copy.run("audit"), answered);
+  c.reply(d, "PrivateOriginalevidence", {criterion:"scope", status:"PASS", note:"Amended"});
+  c.decide(d, "accept");
+  const changed = c.run("audit");
+  readSet(c, [a, b], 1);
+  assert.deepEqual(c.run("audit"), changed);
+});
