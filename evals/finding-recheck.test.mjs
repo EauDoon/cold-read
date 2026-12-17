@@ -521,3 +521,42 @@ test("an operator can pin the intended finding when filing replies and making de
   assert.equal(form(reissued.requestId).requestId, reissued.requestId);
   assert.deepEqual(c.run("audit"), pending);
 });
+
+test("one finding comparison shows only the requested evidence across restores and stale replies", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("compare", true);
+  const a = c.request("evidence", "total");
+  const b = c.request("evidence", "dates");
+  const d = c.request("brief", "brief");
+  const view = (target, req, extra = [], code) =>
+    target.run("finding-review", ["--expect-request", req.requestId, ...extra], code);
+  const waiting = view(c, a);
+  assert.equal(waiting.phase, "awaiting-reader");
+  assert.equal(waiting.proposed, null);
+  assert.deepEqual(waiting.original, c.inspect().rechecks[0].original);
+  const proposal = {criterion:"total", status:"FAIL", quote:"12 USD", note:"Check currency"};
+  c.reply(a, "PrivateOriginalevidence", proposal);
+  c.reply(b, "PrivateOriginalevidence", {criterion:"dates", status:"PASS", note:"PRIVATE_CALENDAR"});
+  const tip = c.run("audit").tip;
+  const comparison = view(c, a, ["--expect-tip", tip]);
+  assert.deepEqual(comparison, {caseTip:tip, requestId:a.requestId, lens:"evidence", criterion:"total",
+    phase:"awaiting-operator", original:waiting.original, current:waiting.original, proposed:proposal});
+  assert.doesNotMatch(JSON.stringify(comparison), /PRIVATE_CALENDAR|PRIVATE_BRIEF|PrivateOriginal|Payment is due/);
+  assert.equal(view(c, d).criterion, "brief");
+  view(c, a, ["--expect-tip", waiting.caseTip], 1);
+  view(c, {requestId:"0".repeat(64)}, [], 1);
+  assert.equal(c.run("audit").tip, tip);
+
+  c.decide(b, "accept");
+  const stale = view(c, a);
+  assert.equal(stale.phase, "stale");
+  assert.deepEqual(stale.proposed, proposal);
+  view(c, b, [], 1);
+  const file = join(ctx.root, "backup.json");
+  c.run("backup", ["--file", file]);
+  const restored = ctx.access(join(ctx.root, "restored"));
+  restored.run("restore", ["--file", file, "--expect-tip", stale.caseTip]);
+  assert.deepEqual(view(restored, a), stale);
+  restored.close(restored.run("preview", [], 2).reportId, "hold");
+  view(restored, a, [], 1);
+});
