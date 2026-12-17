@@ -8,9 +8,9 @@ import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handof
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "evidence-template": ["criterion"],
-  "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request"],
+  "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request", "expect-reply"],
   "finding-decision-template": ["lens", "criterion", "expect-request"], "finding-decide": ["file", "bind-case"],
-  "finding-check": ["file", "expect-request"],
+  "finding-check": ["file", "expect-request", "pin-reply"],
   "finding-review": ["expect-request"], "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
   "decision-template": [], close: ["file", "bind-case"],
@@ -27,8 +27,8 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   decision-template --case DIR
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
   finding-request --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID] (with --expect-request, read the pending packet without creating a request)
-  finding-check --case DIR --file FILE --expect-request REQUEST_ID (check against the case without recording)
-  finding-submit --case DIR --file FILE [--expect-request REQUEST_ID]
+  finding-check --case DIR --file FILE --expect-request REQUEST_ID [--pin-reply] (check against the case without recording)
+  finding-submit --case DIR --file FILE [--expect-request REQUEST_ID] [--expect-reply REPLY_ID]
   finding-review --case DIR --expect-request REQUEST_ID (private comparison for one pending request)
   finding-decision-template --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID]
   finding-preview --case DIR --file FILE [--bind-case]
@@ -48,7 +48,7 @@ function run([command, ...args]) {
   if (!command || command === "--help") return usage;
   requireCase(Object.hasOwn(commands, command), "unknown command; see --help");
   const keys = ["case", ...commands[command], ...(command === "init" ? [] : ["expect-tip"])];
-  const options = Object.fromEntries(keys.map((k) => [k, { type: k === "bind-case" ? "boolean" : "string" }]));
+  const options = Object.fromEntries(keys.map((k) => [k, { type: ["bind-case", "pin-reply"].includes(k) ? "boolean" : "string" }]));
   const { values, tokens } = parseArgs({ args, options, tokens: true });
   const seen = new Set();
   for (const token of tokens) {
@@ -171,7 +171,11 @@ function run([command, ...args]) {
       const checking = command === "finding-check";
       const submitting = checking || command === "finding-submit";
       if (checking) required("expect-request");
-      const input = jsonFile("file");
+      // Check and parse the same bytes, including a UTF-8 marker and any final newline.
+      const text = readText(required("file"));
+      const expectedReply = values["expect-reply"];
+      if (expectedReply !== undefined) requireCase(hash(text) === expectedReply, "file differs from the checked reply");
+      const input = parseInputJson(text);
       if (expectedRequest !== undefined) requireCase(input?.requestId === expectedRequest, "reply differs from the expected request ID");
       const existing = current(state).rechecks?.find((r) => r.requestId === input?.requestId);
       const saved = submitting ? existing?.reply : existing?.decision;
@@ -213,7 +217,8 @@ function run([command, ...args]) {
       const requestId = input.requestId;
       const phase = existing.decision ? (existing.decision.decision === "accept" ? "accepted" : "dismissed")
         : status.pendingRechecks.find((r) => r.requestId === requestId).phase;
-      if (checking) return { caseTip: snapshot.tip, requestId, wouldRecord: recorded, phase };
+      if (checking) return { caseTip: snapshot.tip, requestId, wouldRecord: recorded, phase,
+        ...(values["pin-reply"] ? { replyId: hash(text) } : {}) };
       return { tip: snapshot.tip, ...status, findingResult: { requestId, recorded, phase } };
     }
     case "correct": {
