@@ -267,7 +267,16 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
    When several replies arrive together, add `--expect-request "$REQUEST_ID"` to `finding-submit` and `finding-decision-template`. Use the ID you saved for that assignment. A mismatched reply exits 1 without recording an event. A template for a reissued request needs its new ID. The ID selects the request, while `--expect-tip` checks the whole case. An identical submission for the old ID can still report a retry. Check `findingResult` before continuing.
 
-3. Read `status` and save its `tip` as `reviewed_tip`. Use `inspect` with `--expect-tip "$reviewed_tip"` on the current round to compare the original finding and the proposed change under `rechecks`. Submitting evidence leaves the accepted findings intact. Generate the decision form in a new file. The subshell uses `set -C` to avoid replacing an earlier decision.
+3. Read `status` and save its `tip` as `reviewed_tip`. Compare the returned finding with the original and the currently accepted finding for that assignment.
+
+   ```sh
+   node scripts/case.mjs finding-review --case "$case_dir" \
+     --expect-request "$REQUEST_ID" --expect-tip "$reviewed_tip"
+   ```
+
+   Keep the output private. It contains the selected quotes and notes. `proposed` is null until the reader replies. Check `phase` even if `original` and `current` match. A change elsewhere on the same receipt can make the request stale. Dismiss stale requests before reissuing. This read-only view covers pending requests in an open case. For historical decisions, use `inspect` on the relevant round.
+
+   Submitting evidence leaves the accepted findings intact. Generate the decision form in a new file. The subshell uses `set -C` to avoid replacing an earlier decision.
 
    ```sh
    (

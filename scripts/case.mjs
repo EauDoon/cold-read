@@ -10,7 +10,7 @@ const commands = {
   "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request"],
   "finding-decision-template": ["lens", "criterion", "expect-request"], "finding-decide": ["file", "bind-case"],
-  "finding-preview": ["file", "bind-case"],
+  "finding-review": ["expect-request"], "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
   "decision-template": [], close: ["file", "bind-case"],
   withdraw: ["file"], "withdrawal-notice": [], "apply-withdrawal": ["file", "expect-withdrawal"],
@@ -27,6 +27,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
   finding-request --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID] (with --expect-request, read the pending packet without creating a request)
   finding-submit --case DIR --file FILE [--expect-request REQUEST_ID]
+  finding-review --case DIR --expect-request REQUEST_ID (private comparison for one pending request)
   finding-decision-template --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID]
   finding-preview --case DIR --file FILE [--bind-case]
   finding-decide --case DIR --file FILE [--bind-case]
@@ -124,6 +125,18 @@ function run([command, ...args]) {
       if (!current(state).migration) save("upgrade", {});
       break;
     case "records": return records(current(state));
+    case "finding-review": {
+      requireCase(!state.closure, "case is closed");
+      const requestId = required("expect-request");
+      const v = current(state);
+      const request = v.rechecks?.find((r) => r.requestId === requestId && !r.decision);
+      requireCase(request, "no pending finding for the expected request ID");
+      const { lens, criterion, original, reply } = request;
+      const receipt = v.receipts.find((r) => r.lens === lens);
+      const { phase } = summary(state).pendingRechecks.find((r) => r.requestId === requestId);
+      return { caseTip: snapshot.tip, requestId, lens, criterion, phase, original,
+        current: receipt.findings.find((f) => f.criterion === criterion), proposed: reply?.finding ?? null };
+    }
     case "finding-decision-template":
     case "finding-request": {
       requireCase(!state.closure, "case is closed");
