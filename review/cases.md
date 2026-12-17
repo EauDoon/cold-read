@@ -274,6 +274,8 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
      --expect-request "$REQUEST_ID" --expect-tip "$reviewed_tip"
    ```
 
+   If a reader may send a correction for the same request, add `--pin-reply` to `finding-check` and save the returned `replyId`. Add `--expect-reply "$REPLY_ID"` to `finding-submit` alongside the request ID and case tip. This compares the exact file bytes, including a UTF-8 marker, indentation and line endings. A mismatch leaves the journal unchanged. Review and check a revised file again before using its new ID.
+
    When several replies arrive together, also add `--expect-request "$REQUEST_ID"` to `finding-decision-template`. Use the ID you saved for that assignment. A mismatched reply exits 1 without recording an event. A template for a reissued request needs its new ID. The ID selects the request, while `--expect-tip` checks the whole case. An identical submission for the old ID can still report a retry. Check `findingResult` before continuing.
 
 3. Read `status` and save its `tip` as `reviewed_tip`. Compare the returned finding with the original and the currently accepted finding for that assignment.

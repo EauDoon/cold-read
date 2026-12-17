@@ -627,3 +627,41 @@ test("the case checks a reply without filing it and distinguishes retries after 
   assert.deepEqual(copy.run("audit"), changed);
   assert.deepEqual(c.run("audit"), before);
 });
+
+test("a checked finding file can be matched byte for byte on a restored case", async (t) => {
+  const {createHash} = await import("node:crypto");
+  const ctx = sandbox(t);
+  const c = ctx.open("checked-file");
+  const req = c.request("all", "total");
+  const backup = join(ctx.root, "backup.json");
+  const tip = c.run("backup", ["--file", backup]).tip;
+  const reply = {requestId:req.requestId, reader:"PrivateOriginalall",
+    finding:{criterion:"total", status:"PASS", note:"Checked café total"}};
+  const original = "\ufeff" + JSON.stringify(reply) + "\r\n";
+  const path = ctx.file("reply.json", original);
+  const args = ["--file", path, "--expect-request", req.requestId, "--expect-tip", tip];
+  const check = c.run("finding-check", [...args, "--pin-reply"]);
+  assert.equal(check.replyId, createHash("sha256").update(original).digest("hex"));
+  assert.equal(check.wouldRecord, true);
+  c.run("finding-check", [...args, "--pin-reply", "--pin-reply"], 1);
+  const restored = ctx.access(join(ctx.root, "restored"));
+  restored.run("restore", ["--file", backup, "--expect-tip", tip]);
+  const pin = ["--expect-reply", check.replyId];
+  const before = restored.run("audit");
+  for (const replacement of [JSON.stringify(reply), JSON.stringify({...reply,
+    finding:{criterion:"total", status:"FAIL", quote:"12 USD", note:"Updated"}})]) {
+    writeFileSync(path, replacement);
+    assert.equal(restored.run("finding-check", args).wouldRecord, true);
+    assert.match(restored.run("finding-submit", [...args, ...pin], 1), /checked reply/);
+  }
+  writeFileSync(path, original);
+  restored.run("finding-submit", [...args, ...pin, ...pin], 1);
+  restored.run("finding-submit", [...args, "--expect-reply", ""], 1);
+  assert.deepEqual(restored.run("audit"), before);
+  assert.equal(restored.run("finding-submit", [...args, ...pin]).findingResult.recorded, true);
+  const filed = restored.run("audit");
+  assert.equal(restored.run("finding-submit", ["--file", path, ...pin]).findingResult.recorded, false);
+  assert.deepEqual(restored.run("audit"), filed);
+  assert.deepEqual(restored.inspect().rechecks[0].reply, reply);
+  assert.deepEqual(c.run("audit"), before);
+});
