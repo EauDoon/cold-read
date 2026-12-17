@@ -304,7 +304,9 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
    node scripts/case.mjs finding-preview --case "$case_dir" --file "$work/recheck-decision.json" --bind-case
    ```
 
-   Check `wouldChangeReceipt` and `wouldReopenAssessment`. Each entry in `wouldMakeStale` identifies another request that would need dismissal and, if still needed, reissue. Check `hasReply` to see whether the reader has already answered it. `projectedVerdict` describes the hypothetical assessment only. A successful preview grants no release authority. If the case changes, review the new tip and generate a fresh decision form.
+   Check `wouldChangeReceipt` and `wouldReopenAssessment`. Each entry in `wouldMakeStale` identifies another request that would need dismissal and, if still needed, reissue. Check `hasReply` to see whether the reader has already answered it. `projectedVerdict` describes the hypothetical assessment only.
+
+   A `CLEAN` draft may still need another reply or a new assessment. Read `projectedStatus.availableDecisions` and `projectedStatus.next` to see what the operator could do after recording this decision. The projected status omits the future journal tip. A successful preview grants no release authority. If the case changes, review the new tip and generate a fresh decision form.
 
    To record the reviewed decision, use the same file.
 

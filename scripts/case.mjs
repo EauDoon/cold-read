@@ -186,13 +186,14 @@ function run([command, ...args]) {
         const projected = transition(structuredClone(state), "finding-decide", input);
         const before = current(state);
         const after = current(projected);
+        const projectedStatus = summary(projected);
         const stale = new Set(summary(state).pendingRechecks.filter((r) => r.stale).map((r) => r.requestId));
         return {
           caseTip: snapshot.tip, requestId: input.requestId, decision: input.decision,
           wouldChangeReceipt: !equal(before.receipts, after.receipts),
           wouldReopenAssessment: Boolean(before.report && !after.report),
-          wouldMakeStale: summary(projected).pendingRechecks.filter((r) => r.stale && !stale.has(r.requestId)),
-          projectedVerdict: preview(projected).verdict,
+          wouldMakeStale: projectedStatus.pendingRechecks.filter((r) => r.stale && !stale.has(r.requestId)),
+          projectedVerdict: preview(projected).verdict, projectedStatus,
         };
       }
       const recorded = !saved || !equal(saved, input);
