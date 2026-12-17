@@ -589,3 +589,41 @@ test("clean forecasts distinguish pending work, reassessment and release", (t) =
   assert.equal(compare(last, "dismiss", true).reportId, report.reportId);
   c.close(report.reportId, "release");
 });
+
+test("the case checks a reply without filing it and distinguishes retries after restore", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("before");
+  const total = c.request("all", "total");
+  const dates = c.request("all", "dates");
+  const scope = c.request("all", "scope");
+  const file = join(ctx.root, "backup.json");
+  const tip = c.run("backup", ["--file", file]).tip;
+  const copy = ctx.access(join(ctx.root, "restored"));
+  copy.run("restore", ["--file", file, "--expect-tip", tip]);
+  const reply = {requestId:total.requestId, reader:"PrivateOriginalall",
+    finding:{criterion:"total", status:"FAIL", quote:"12 USD", note:"PRIVATE_AMOUNT"}};
+  const check = (data, code, id = total.requestId, extra = []) => copy.run("finding-check",
+    ["--file", ctx.file("incoming", data), "--expect-request", id, ...extra], code);
+  const before = copy.run("audit");
+  check({...reply, reader:"AnotherReader"}, 1);
+  check({...reply, finding:{...reply.finding, quote:"13 USD"}}, 1);
+  check(reply, 1, dates.requestId);
+  copy.run("finding-check", ["--file", ctx.file("incoming", reply)], 1);
+  const forecast = check(reply, 0, total.requestId, ["--expect-tip", tip]);
+  assert.deepEqual(forecast, {caseTip:tip, requestId:total.requestId, wouldRecord:true, phase:"awaiting-operator"});
+  assert.deepEqual(copy.run("audit"), before);
+  const result = copy.submit("finding-submit", reply).findingResult;
+  assert.equal(result.recorded, forecast.wouldRecord);
+  assert.equal(result.phase, forecast.phase);
+  const after = copy.run("audit");
+  assert.equal(check(reply).wouldRecord, false);
+  check({...reply, finding:{...reply.finding, note:"Updated"}}, 1);
+  check(reply, 1, total.requestId, ["--expect-tip", tip]);
+  assert.deepEqual(copy.run("audit"), after);
+  copy.decide(total, "accept");
+  const changed = copy.run("audit");
+  assert.deepEqual(check(reply), {caseTip:changed.tip, requestId:total.requestId, wouldRecord:false, phase:"accepted"});
+  check({...reply, requestId:scope.requestId, finding:{criterion:"scope", status:"PASS"}}, 1, scope.requestId);
+  assert.deepEqual(copy.run("audit"), changed);
+  assert.deepEqual(c.run("audit"), before);
+});
