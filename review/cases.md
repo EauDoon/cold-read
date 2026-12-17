@@ -237,7 +237,7 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
    This reads the case without opening any requests. The file contains the shared draft and only the selected criteria in request order. A stale, answered, repeated or different-lens request stops the entire export. Use a new filename and check the exit status before sharing it. For a single request or the brief lens, use the original packet.
 
-   The reader can use `rechecks.json` with both reader commands below. Supply `--expect-request "$FIRST_ID"` for the first reply, then repeat with the next ID and a fresh reply file. Return a separate finding per request. The operator should record all replies before deciding. Accepting a change can still make other requests on that receipt stale.
+   The reader can use `rechecks.json` with both reader commands below. Supply `--expect-request "$FIRST_ID"` for the first reply, then repeat with the next ID and a fresh reply file. Return a separate finding per request. The operator should record all replies before deciding. To apply several changes without asking for a second reading, [accept the selected replies together](#accept-several-replies-on-one-receipt).
 
    If the operator reissued a request for the same draft, the old packet and its reply can still match each other. The operator can use `case.mjs status` to find the current `requestId` under `pendingRechecks` for this lens and criterion in the `awaiting-reader` phase. Give the reader that ID separately. The reader can add `--expect-request "$REQUEST_ID"` to both commands below. A mismatch exits 1 without a form or check result. Copying the ID from the packet itself would miss a superseded request. The operator still confirms that the request is current at submission.
 
@@ -357,6 +357,37 @@ After a restore, check `status` before following up. Each row in `pendingRecheck
 | `sealed` | Inspect the history only. Closing on hold ended the review. |
 
 Requests bind the exact accepted receipt. If a normal correction or another accepted recheck changes that receipt, other outstanding requests on it become stale. Dismiss the stale request and issue a fresh one. A change to another lens leaves the selected receipt alone. Identical submissions and decisions can be retried without duplicating the event. Backup and restore retain the request IDs, replies and decisions. Use 2.5 or newer to replay a journal containing these events; pre-existing journals retain their original audit tips and closure references.
+
+### Accept several replies on one receipt
+
+Suppose the same reader flags both a missing currency code and an ambiguous due date. Accepting the first correction on its own makes the second request stale. You can apply both in one decision.
+
+Use `finding-review` for each reply at the same `reviewed_tip`. Select two to six distinct request IDs in the `awaiting-operator` phase on one receipt. They can come from separate packets or a shared draft. If you need to dismiss a reply, decide it separately and review the remaining selection at the new tip.
+
+```sh
+(
+  set -C
+  node scripts/case.mjs finding-decision-template --case "$case_dir" --lens evidence \
+    --requests "$FIRST_ID,$SECOND_ID" --expect-tip "$reviewed_tip" > "$work/combined.json"
+)
+```
+
+Check each criterion and request ID in `requests`. Keep the list, lens and case tip intact. Set `decision` to `"accept"` only if you agree with every selected reply. Fill in `operator` and a `reason` covering the whole selection.
+
+```sh
+node scripts/case.mjs finding-preview --case "$case_dir" --file "$work/combined.json"
+```
+
+Check `requestIds`, `projectedVerdict` and `wouldMakeStale`. An unselected request on a changed receipt still becomes stale. A reply on a different lens stays current. If the preview matches your intent, use the same file to record the decision.
+
+```sh
+node scripts/case.mjs finding-decide --case "$case_dir" --file "$work/combined.json"
+node scripts/case.mjs assess --case "$case_dir"
+```
+
+The group always requires its original `caseTip`. A missing reply, stale request or mismatched case stops the whole decision before any write. A successful decision records one event. Changes share one correction and reopen assessment once. Confirmations alone preserve the existing assessment. The operator still decides separately whether to release. An identical retry of the complete file in the same open round returns `findingResult.recorded: false` with all selected `requestIds`.
+
+**Compatibility.** Back up the case before the first joint acceptance if an older installation still needs it. Journals and backups containing a `finding-decide-set` event require a CLI with this feature to replay. Existing journals and single decisions keep their formats.
 
 ## Prepare the outgoing files
 
