@@ -560,3 +560,32 @@ test("one finding comparison shows only the requested evidence across restores a
   restored.close(restored.run("preview", [], 2).reportId, "hold");
   view(restored, a, [], 1);
 });
+
+test("clean forecasts distinguish pending work, reassessment and release", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("forecast");
+  const a = c.request("all", "total");
+  const b = c.request("all", "dates");
+  c.reply(b, "PrivateOriginalall", {criterion:"dates", status:"PASS", note:"PRIVATE_NEW_NOTE"});
+  function compare(req, decision, canRelease) {
+    const before = c.run("audit");
+    const input = {requestId:req.requestId, operator:"PrivateOperator", reason:"PRIVATE_DECISION",
+      decision, caseTip:before.tip};
+    const forecast = c.submit("finding-preview", input);
+    assert.equal(forecast.projectedVerdict, "CLEAN");
+    assert.deepEqual(c.run("audit"), before);
+    assert.deepEqual(forecast.projectedStatus.availableDecisions, canRelease ? ["hold", "release"] : ["hold"]);
+    assert.doesNotMatch(JSON.stringify(forecast), /PRIVATE_|PrivateOperator|PrivateOriginal|12 USD/);
+    c.submit("finding-decide", input);
+    const {tip, ...actual} = c.run("status");
+    assert.notEqual(tip, before.tip);
+    assert.deepEqual(forecast.projectedStatus, actual);
+    return actual;
+  }
+  assert.equal(compare(a, "dismiss", false).pendingRechecks[0].requestId, b.requestId);
+  assert.equal(compare(b, "accept", false).reportId, null);
+  const report = c.run("assess");
+  const last = c.request("all", "scope");
+  assert.equal(compare(last, "dismiss", true).reportId, report.reportId);
+  c.close(report.reportId, "release");
+});
