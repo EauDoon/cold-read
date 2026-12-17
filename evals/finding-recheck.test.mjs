@@ -720,3 +720,119 @@ test("one shared draft preserves each open request without mixing readers or cha
   readSet(c, [a, b], 1);
   assert.deepEqual(c.run("audit"), changed);
 });
+
+test("two accepted replies yield one replayable correction without reissuing the second finding", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("combined", true);
+  const original = c.inspect();
+  const a = c.request("evidence", "total");
+  const b = c.request("evidence", "dates");
+  const other = c.request("brief", "brief");
+  const waiting = c.request("evidence", "scope");
+  const amount = {criterion:"total", status:"FAIL", quote:"12 USD", note:"PRIVATE_AMOUNT"};
+  const date = {criterion:"dates", status:"FAIL", quote:"Thursday", note:"PRIVATE_DATE"};
+  c.reply(a, "PrivateOriginalevidence", amount);
+  const form = (ids, code, extra = []) => c.run("finding-decision-template",
+    ["--lens", "evidence", "--requests", ids.map((r) => r.requestId).join(","), ...extra], code);
+  form([b, a], 1);
+  c.reply(b, "PrivateOriginalevidence", date);
+  c.reply(other, "PrivateOriginalbrief", {criterion:"brief", status:"PASS"});
+  const audit = c.run("audit");
+  for (const bad of [[a], [a, a], [a, other], [a, waiting]]) form(bad, 1);
+  form([a, b], 1, ["--criterion", "dates"]);
+  form([a, b], 1, ["--expect-request", a.requestId]);
+  const template = form([b, a], 0, ["--expect-tip", audit.tip]);
+  const requests = [{requestId:b.requestId, criterion:"dates"}, {requestId:a.requestId, criterion:"total"}];
+  assert.deepEqual(template, {caseTip:audit.tip, lens:"evidence", requests, operator:"", reason:"", decision:null});
+  const input = {...template, operator:"PrivateOperator", reason:"PRIVATE_REASON", decision:"accept"};
+  for (const bad of [template, {...input, decision:"dismiss"}, {...input, caseTip:undefined},
+    {...input, operator:""}, {...input, reason:" "}, {...input, requests:[requests[0], requests[0]]},
+    {...input, requests:[requests[0], {...requests[1], criterion:"scope"}]},
+    {...input, requests:[requests[0], {requestId:waiting.requestId, criterion:"scope"}]},
+    {...input, requests:[requests[0], {requestId:other.requestId, criterion:"brief"}]}]) {
+    c.submit("finding-preview", bad, 1);
+    c.submit("finding-decide", bad, 1);
+  }
+  const forecast = c.submit("finding-preview", input);
+  assert.deepEqual(forecast.requestIds, [b.requestId, a.requestId]);
+  assert.equal(forecast.wouldReopenAssessment, true);
+  assert.deepEqual(forecast.wouldMakeStale.map((r) => r.requestId), [waiting.requestId]);
+  assert.equal(forecast.projectedVerdict, "BLOCKED");
+  assert.doesNotMatch(JSON.stringify(forecast), /PRIVATE_|PrivateOriginal|PrivateOperator|12 USD/);
+  assert.deepEqual(c.run("audit"), audit);
+  const {findingResult, tip, ...status} = c.run("finding-decide", ["--file", ctx.file("joint", input), "--bind-case"]);
+  assert.deepEqual(findingResult, {requestIds:[b.requestId, a.requestId], recorded:true, phase:"accepted"});
+  assert.deepEqual(status, forecast.projectedStatus);
+  assert.equal(status.pendingRechecks.find((r) => r.requestId === other.requestId).phase, "awaiting-operator");
+  const amended = c.inspect();
+  assert.equal(amended.corrections.length, 1);
+  assert.deepEqual(amended.corrections[0].original, original.receipts[0]);
+  assert.deepEqual(amended.corrections[0].savedReport, original.report);
+  assert.deepEqual(amended.receipts[0].findings, [amount, date, original.receipts[0].findings[2]]);
+  assert.deepEqual(amended.receipts[1], original.receipts[1]);
+  for (const check of amended.rechecks.slice(0, 2)) {
+    assert.deepEqual(check.decision, input);
+    assert.equal(check.changeId, amended.corrections[0].changeId);
+  }
+  const saved = c.run("audit");
+  assert.equal(saved.events, audit.events + 1);
+  assert.equal(saved.tip, tip);
+  const file = join(ctx.root, "combined.json");
+  c.run("backup", ["--file", file]);
+  const copy = ctx.access(join(ctx.root, "restored"));
+  copy.run("restore", ["--file", file, "--expect-tip", tip]);
+  assert.deepEqual(copy.inspect(), amended);
+  assert.equal(copy.submit("finding-decide", input).findingResult.recorded, false);
+  assert.equal(copy.reply(b, "PrivateOriginalevidence", date).findingResult.recorded, false);
+  copy.decide(a, "accept", 1);
+  copy.submit("finding-decide", {...input, reason:"Different"}, 1);
+  copy.submit("finding-preview", input, 1);
+  assert.deepEqual(copy.run("audit"), saved);
+  copy.decide(other, "dismiss");
+  copy.decide(waiting, "dismiss");
+  const report = copy.run("assess", [], 2);
+  assert.deepEqual(report.report.failures.map((f) => f.criterion).sort(), ["dates", "total"]);
+  copy.close(report.reportId, "release", 1);
+});
+
+test("joint acceptance requires the reviewed state and leaves a confirmed receipt finalized", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("confirmed");
+  const requests = ["dates", "total"].map((key) => c.request("all", key));
+  for (const req of requests) c.reply(req, "PrivateOriginalall",
+    {criterion:req.criterion.id, status:"PASS", note:"PRIVATE_ORIGINAL_NOTE"});
+  const args = ["--lens", "all", "--requests", requests.map((r) => r.requestId).join(",")];
+  const form = () => ({...c.run("finding-decision-template", args),
+    operator:"Op", reason:"Read both confirmations", decision:"accept"});
+  const outdated = form();
+  const sibling = c.request("all", "scope");
+  const before = c.run("audit");
+  c.submit("finding-decide", outdated, 1);
+  assert.deepEqual(c.run("audit"), before);
+  const decision = form();
+  const prediction = c.submit("finding-preview", decision);
+  assert.equal(prediction.wouldChangeReceipt, false);
+  assert.equal(prediction.wouldReopenAssessment, false);
+  assert.deepEqual(prediction.wouldMakeStale, []);
+  const status = c.submit("finding-decide", decision);
+  assert.equal(status.reportId, c.initial.reportId);
+  assert.equal(status.pendingRechecks[0].phase, "awaiting-reader");
+  c.decide(sibling, "dismiss");
+  assert.deepEqual(c.run("preview"), c.initial);
+  c.close(c.initial.reportId, "release");
+  c.submit("finding-decide", decision, 1);
+});
+
+test("a later correction of the same receipt also invalidates an entire selection of replies", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("changed");
+  const all = criteria.map(({id}) => c.request("all", id));
+  for (const r of all) c.reply(r, "PrivateOriginalall", {criterion:r.criterion.id, status:"PASS", note:"Rechecked"});
+  const args = ["--lens", "all", "--requests", all.slice(0, 2).map((r) => r.requestId).join(",")];
+  const template = c.run("finding-decision-template", args);
+  c.decide(all[2], "accept");
+  const changed = c.run("audit");
+  c.run("finding-decision-template", args, 1);
+  c.submit("finding-decide", {...template, caseTip:changed.tip, decision:"accept", reason:"Confirmed", operator:"Op"}, 1);
+  assert.deepEqual(c.run("audit"), changed);
+});
