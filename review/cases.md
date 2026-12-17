@@ -228,6 +228,17 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
 2. The original reader can prepare a reply from the delivered packet alone using Node and `scripts/review.mjs`. They do not need the case directory. Use the latest packet for the requested criterion.
 
+   When the same reader needs to revisit several findings on one receipt, the operator can send the full draft once. Choose two to six distinct IDs from `status` for one lens in the `awaiting-reader` phase. Use the current tip. Keep separate assignments for independent readers.
+
+   ```sh
+   node scripts/case.mjs finding-set --case "$case_dir" --lens evidence \
+     --requests "$FIRST_ID,$SECOND_ID" --expect-tip "$reviewed_tip" > rechecks.json
+   ```
+
+   This reads the case without opening any requests. The file contains the shared draft and only the selected criteria in request order. A stale, answered, repeated or different-lens request stops the entire export. Use a new filename and check the exit status before sharing it. For a single request or the brief lens, use the original packet.
+
+   The reader can use `rechecks.json` with both reader commands below. Supply `--expect-request "$FIRST_ID"` for the first reply, then repeat with the next ID and a fresh reply file. Return a separate finding per request. The operator should record all replies before deciding. Accepting a change can still make other requests on that receipt stale.
+
    If the operator reissued a request for the same draft, the old packet and its reply can still match each other. The operator can use `case.mjs status` to find the current `requestId` under `pendingRechecks` for this lens and criterion in the `awaiting-reader` phase. Give the reader that ID separately. The reader can add `--expect-request "$REQUEST_ID"` to both commands below. A mismatch exits 1 without a form or check result. Copying the ID from the packet itself would miss a superseded request. The operator still confirms that the request is current at submission.
 
    ```sh
