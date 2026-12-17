@@ -260,12 +260,21 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
 
    `{"checked":true}` means the reply matches the supplied request ID, criterion and evidence format. A mismatch exits 1 with an explanation. This reads only those two files and records nothing. The operator still checks who returned the reply through their chosen channel. Submission checks the original reader label and current journal state.
 
+   To check a reply before filing it, use the request ID you retained and save the latest `tip` from `status` as `reviewed_tip`. This also checks the original reader label and the case history, which the standalone reader command cannot see.
+
    ```sh
-   node scripts/case.mjs finding-submit --case "$case_dir" --file "$work/reader-reply.json"
-   node scripts/case.mjs inspect --case "$case_dir" --round 1
+   node scripts/case.mjs finding-check --case "$case_dir" --file "$work/reader-reply.json" \
+     --expect-request "$REQUEST_ID" --expect-tip "$reviewed_tip"
    ```
 
-   When several replies arrive together, add `--expect-request "$REQUEST_ID"` to `finding-submit` and `finding-decision-template`. Use the ID you saved for that assignment. A mismatched reply exits 1 without recording an event. A template for a reissued request needs its new ID. The ID selects the request, while `--expect-tip` checks the whole case. An identical submission for the old ID can still report a retry. Check `findingResult` before continuing.
+   `wouldRecord` distinguishes a new reply from an identical retry. `phase` shows the state that request would reach. The check writes nothing and reserves no journal space. Use the same file, ID and tip with `finding-submit` to record the reply. If the case advances, review the new state before retrying.
+
+   ```sh
+   node scripts/case.mjs finding-submit --case "$case_dir" --file "$work/reader-reply.json" \
+     --expect-request "$REQUEST_ID" --expect-tip "$reviewed_tip"
+   ```
+
+   When several replies arrive together, also add `--expect-request "$REQUEST_ID"` to `finding-decision-template`. Use the ID you saved for that assignment. A mismatched reply exits 1 without recording an event. A template for a reissued request needs its new ID. The ID selects the request, while `--expect-tip` checks the whole case. An identical submission for the old ID can still report a retry. Check `findingResult` before continuing.
 
 3. Read `status` and save its `tip` as `reviewed_tip`. Compare the returned finding with the original and the currently accepted finding for that assignment.
 

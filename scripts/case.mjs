@@ -10,6 +10,7 @@ const commands = {
   "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request"],
   "finding-decision-template": ["lens", "criterion", "expect-request"], "finding-decide": ["file", "bind-case"],
+  "finding-check": ["file", "expect-request"],
   "finding-review": ["expect-request"], "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
   "decision-template": [], close: ["file", "bind-case"],
@@ -26,6 +27,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   decision-template --case DIR
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
   finding-request --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID] (with --expect-request, read the pending packet without creating a request)
+  finding-check --case DIR --file FILE --expect-request REQUEST_ID (check against the case without recording)
   finding-submit --case DIR --file FILE [--expect-request REQUEST_ID]
   finding-review --case DIR --expect-request REQUEST_ID (private comparison for one pending request)
   finding-decision-template --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID]
@@ -161,15 +163,19 @@ function run([command, ...args]) {
       }
       return findingPacket(state, request);
     }
+    case "finding-check":
     case "finding-submit":
     case "finding-preview":
     case "finding-decide": {
       requireCase(!state.closure, "case is closed");
+      const checking = command === "finding-check";
+      const submitting = checking || command === "finding-submit";
+      if (checking) required("expect-request");
       const input = jsonFile("file");
       if (expectedRequest !== undefined) requireCase(input?.requestId === expectedRequest, "reply differs from the expected request ID");
       const existing = current(state).rechecks?.find((r) => r.requestId === input?.requestId);
-      const saved = command === "finding-submit" ? existing?.reply : existing?.decision;
-      if (command !== "finding-submit") {
+      const saved = submitting ? existing?.reply : existing?.decision;
+      if (!submitting) {
         if (command === "finding-preview") requireCase(!saved, "request already decided");
         const bound = input != null && Object.hasOwn(input, "caseTip");
         requireCase(!values["bind-case"] || bound, "decision needs caseTip from finding-decision-template");
@@ -197,12 +203,17 @@ function run([command, ...args]) {
         };
       }
       const recorded = !saved || !equal(saved, input);
-      if (recorded) save(command, input);
+      if (recorded) {
+        // Only this command's in-memory snapshot changes during a check.
+        if (checking) transition(state, "finding-submit", input);
+        else save(command, input);
+      }
       // A retry can refer to an older request even when the same finding is pending again.
       const status = summary(state);
       const requestId = input.requestId;
       const phase = existing.decision ? (existing.decision.decision === "accept" ? "accepted" : "dismissed")
         : status.pendingRechecks.find((r) => r.requestId === requestId).phase;
+      if (checking) return { caseTip: snapshot.tip, requestId, wouldRecord: recorded, phase };
       return { tip: snapshot.tip, ...status, findingResult: { requestId, recorded, phase } };
     }
     case "correct": {
