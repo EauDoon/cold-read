@@ -8,8 +8,8 @@ import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handof
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "evidence-template": ["criterion"],
-  "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file"],
-  "finding-decision-template": ["lens", "criterion"], "finding-decide": ["file", "bind-case"],
+  "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request"],
+  "finding-decision-template": ["lens", "criterion", "expect-request"], "finding-decide": ["file", "bind-case"],
   "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
   "decision-template": [], close: ["file", "bind-case"],
@@ -26,8 +26,8 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   decision-template --case DIR
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
   finding-request --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID] (with --expect-request, read the pending packet without creating a request)
-  finding-submit --case DIR --file FILE
-  finding-decision-template --case DIR --lens LENS --criterion ID
+  finding-submit --case DIR --file FILE [--expect-request REQUEST_ID]
+  finding-decision-template --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID]
   finding-preview --case DIR --file FILE [--bind-case]
   finding-decide --case DIR --file FILE [--bind-case]
   withdraw --case DIR --file DECISION
@@ -60,6 +60,8 @@ function run([command, ...args]) {
   const dir = required("case");
   const expected = values["expect-tip"];
   if (expected !== undefined) requireCase(/^[a-f0-9]{64}$/.test(expected), "invalid expected tip");
+  const expectedRequest = values["expect-request"];
+  if (expectedRequest !== undefined) requireCase(/^[a-f0-9]{64}$/.test(expectedRequest), "invalid expected request ID");
   const jsonFile = (k) => parseInputJson(readText(required(k)));
   if (command === "init") {
     const data = { rubric: jsonFile("rubric") };
@@ -129,16 +131,14 @@ function run([command, ...args]) {
       const lens = required("lens");
       const criterion = required("criterion");
       let request = v.rechecks?.find((r) => r.lens === lens && r.criterion === criterion && !r.decision);
+      if (expectedRequest !== undefined) {
+        requireCase(request?.requestId === expectedRequest, "no matching pending request for this lens and criterion");
+      }
       if (command === "finding-decision-template") {
         requireCase(request, "no outstanding request for this lens and criterion");
         return { requestId: request.requestId, caseTip: snapshot.tip, operator: "", reason: "", decision: null };
       }
-      const expectedRequest = values["expect-request"];
-      if (expectedRequest !== undefined) {
-        requireCase(/^[a-f0-9]{64}$/.test(expectedRequest), "invalid expected request ID");
-        requireCase(request?.requestId === expectedRequest, "no matching pending request for this lens and criterion");
-        requireCase(!request.reply, "request already has a reply, review it before deciding");
-      }
+      if (expectedRequest !== undefined) requireCase(!request.reply, "request already has a reply, review it before deciding");
       if (!request) {
         save(command, { lens, criterion, nonce: randomBytes(16).toString("hex") });
         request = v.rechecks.at(-1);
@@ -153,6 +153,7 @@ function run([command, ...args]) {
     case "finding-decide": {
       requireCase(!state.closure, "case is closed");
       const input = jsonFile("file");
+      if (expectedRequest !== undefined) requireCase(input?.requestId === expectedRequest, "reply differs from the expected request ID");
       const existing = current(state).rechecks?.find((r) => r.requestId === input?.requestId);
       const saved = command === "finding-submit" ? existing?.reply : existing?.decision;
       if (command !== "finding-submit") {

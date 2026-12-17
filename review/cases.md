@@ -265,6 +265,8 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
    node scripts/case.mjs inspect --case "$case_dir" --round 1
    ```
 
+   When several replies arrive together, add `--expect-request "$REQUEST_ID"` to `finding-submit` and `finding-decision-template`. Use the ID you saved for that assignment. A mismatched reply exits 1 without recording an event. A template for a reissued request needs its new ID. The ID selects the request, while `--expect-tip` checks the whole case. An identical submission for the old ID can still report a retry. Check `findingResult` before continuing.
+
 3. Read `status` and save its `tip` as `reviewed_tip`. Use `inspect` with `--expect-tip "$reviewed_tip"` on the current round to compare the original finding and the proposed change under `rechecks`. Submitting evidence leaves the accepted findings intact. Generate the decision form in a new file. The subshell uses `set -C` to avoid replacing an earlier decision.
 
    ```sh

@@ -490,3 +490,34 @@ test("stale pending rechecks cannot overwrite a newer receipt revision", (t) => 
   c.decide(next,"accept");
   assert.equal(c.run("assess",[],2).report.failures.length, 1);
 });
+
+test("an operator can pin the intended finding when filing replies and making decision forms", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("interleaved");
+  const total = c.request("all", "total");
+  const dates = c.request("all", "dates");
+  const file = ctx.file("reply", {requestId:dates.requestId, reader:"PrivateOriginalall",
+    finding:{criterion:"dates", status:"PASS", note:"Checked Thursday"}});
+  const submit = (id, code, extra = []) => c.run("finding-submit", ["--file", file, "--expect-request", id, ...extra], code);
+  const form = (id, code) => c.run("finding-decision-template",
+    ["--lens", "all", "--criterion", "dates", "--expect-request", id], code);
+  const before = c.run("audit");
+  assert.match(submit(total.requestId, 1, ["--expect-tip", before.tip]), /reply.*expected request/);
+  submit("", 1);
+  submit(dates.requestId, 1, ["--expect-request", dates.requestId]);
+  form(total.requestId, 1);
+  assert.deepEqual(c.run("audit"), before);
+  assert.equal(submit(dates.requestId).findingResult.recorded, true);
+  const after = c.run("audit");
+  assert.equal(after.events, before.events + 1);
+  assert.equal(submit(dates.requestId).findingResult.recorded, false);
+  assert.equal(form(dates.requestId).caseTip, after.tip);
+  assert.deepEqual(c.run("audit"), after);
+  c.decide(dates, "dismiss");
+  const reissued = c.request("all", "dates");
+  const pending = c.run("audit");
+  form(dates.requestId, 1);
+  submit(reissued.requestId, 1);
+  assert.equal(form(reissued.requestId).requestId, reissued.requestId);
+  assert.deepEqual(c.run("audit"), pending);
+});
