@@ -3,13 +3,13 @@ import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
 import { parseInputJson } from "./review.mjs";
 import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
-import { checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hasNumericBrief, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
+import { answeredFindings, checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hasNumericBrief, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request", "expect-reply"],
-  "finding-decision-template": ["lens", "criterion", "expect-request"], "finding-decide": ["file", "bind-case"],
+  "finding-decision-template": ["lens", "criterion", "expect-request", "requests"], "finding-decide": ["file", "bind-case"],
   "finding-set": ["lens", "requests"],
   "finding-check": ["file", "expect-request", "pin-reply"],
   "finding-review": ["expect-request"], "finding-preview": ["file", "bind-case"],
@@ -33,6 +33,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   finding-submit --case DIR --file FILE [--expect-request REQUEST_ID] [--expect-reply REPLY_ID]
   finding-review --case DIR --expect-request REQUEST_ID (private comparison for one pending request)
   finding-decision-template --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID]
+  finding-decision-template --case DIR --lens LENS --requests ID,ID[,ID...] (accept selected replies together)
   finding-preview --case DIR --file FILE [--bind-case]
   finding-decide --case DIR --file FILE [--bind-case]
   withdraw --case DIR --file DECISION
@@ -163,6 +164,13 @@ function run([command, ...args]) {
       requireCase(!state.closure, "case is closed");
       const v = current(state);
       const lens = required("lens");
+      if (values.requests !== undefined) {
+        requireCase(values.criterion === undefined && expectedRequest === undefined,
+          "choose --requests or a single --criterion");
+        const selected = answeredFindings(v, lens, required("requests").split(","));
+        const requests = selected.map(({ requestId, criterion }) => ({ requestId, criterion }));
+        return { lens, requests, caseTip: snapshot.tip, operator: "", reason: "", decision: null };
+      }
       const criterion = required("criterion");
       let request = v.rechecks?.find((r) => r.lens === lens && r.criterion === criterion && !r.decision);
       if (expectedRequest !== undefined) {
@@ -196,9 +204,12 @@ function run([command, ...args]) {
       if (expectedReply !== undefined) requireCase(hash(text) === expectedReply, "file differs from the checked reply");
       const input = parseInputJson(text);
       if (expectedRequest !== undefined) requireCase(input?.requestId === expectedRequest, "reply differs from the expected request ID");
-      const existing = current(state).rechecks?.find((r) => r.requestId === input?.requestId);
+      const grouped = !submitting && input != null && Object.hasOwn(input, "requests");
+      const requestId = grouped ? input.requests?.[0]?.requestId : input?.requestId;
+      const existing = current(state).rechecks?.find((r) => r.requestId === requestId);
       const saved = submitting ? existing?.reply : existing?.decision;
-      if (!submitting) {
+      if (!submitting && !grouped) {
+        requireCase(!saved?.requests, "retry the complete set of decisions");
         if (command === "finding-preview") requireCase(!saved, "request already decided");
         const bound = input != null && Object.hasOwn(input, "caseTip");
         requireCase(!values["bind-case"] || bound, "decision needs caseTip from finding-decision-template");
@@ -210,15 +221,17 @@ function run([command, ...args]) {
           delete input.caseTip;
         }
       }
+      const action = grouped ? "finding-decide-set" : "finding-decide";
+      const selection = () => grouped ? { requestIds: input.requests.map((r) => r.requestId) } : { requestId };
       if (command === "finding-preview") {
         // Apply the real decision rules to a copy. The journal and its tip stay untouched.
-        const projected = transition(structuredClone(state), "finding-decide", input);
+        const projected = transition(structuredClone(state), action, input, undefined, snapshot.tip);
         const before = current(state);
         const after = current(projected);
         const projectedStatus = summary(projected);
         const stale = new Set(summary(state).pendingRechecks.filter((r) => r.stale).map((r) => r.requestId));
         return {
-          caseTip: snapshot.tip, requestId: input.requestId, decision: input.decision,
+          caseTip: snapshot.tip, ...selection(), decision: input.decision,
           wouldChangeReceipt: !equal(before.receipts, after.receipts),
           wouldReopenAssessment: Boolean(before.report && !after.report),
           wouldMakeStale: projectedStatus.pendingRechecks.filter((r) => r.stale && !stale.has(r.requestId)),
@@ -229,16 +242,15 @@ function run([command, ...args]) {
       if (recorded) {
         // Only this command's in-memory snapshot changes during a check.
         if (checking) transition(state, "finding-submit", input);
-        else save(command, input);
+        else save(submitting ? command : action, input);
       }
       // A retry can refer to an older request even when the same finding is pending again.
       const status = summary(state);
-      const requestId = input.requestId;
       const phase = existing.decision ? (existing.decision.decision === "accept" ? "accepted" : "dismissed")
         : status.pendingRechecks.find((r) => r.requestId === requestId).phase;
       if (checking) return { caseTip: snapshot.tip, requestId, wouldRecord: recorded, phase,
         ...(values["pin-reply"] ? { replyId: hash(text) } : {}) };
-      return { tip: snapshot.tip, ...status, findingResult: { requestId, recorded, phase } };
+      return { tip: snapshot.tip, ...status, findingResult: { ...selection(), recorded, phase } };
     }
     case "correct": {
       const change = jsonFile("file");

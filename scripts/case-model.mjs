@@ -223,6 +223,49 @@ export function findingPacket(state, request) {
   return { ...packet, criterion: state.frozen.rubric.criteria.find((item) => item.id === criterion) };
 }
 
+// Every answer must refer to the same unchanged receipt, including during replay.
+export function answeredFindings(v, lens, ids) {
+  requireCase(ids.length >= 2 && ids.length <= 6 && new Set(ids).size === ids.length && ids.every(isPin),
+    "select two to six distinct finding requests");
+  const receipt = activeReceipt(v, lens);
+  const previousId = activeRecordId(v, "receipt", receipt);
+  const open = pending(v);
+  return ids.map((id, index) => {
+    const request = open.find((r) => r.requestId === id);
+    requireCase(request?.lens === lens && request?.reply && request.previousId === previousId,
+      "request " + (index + 1) + " must have a reply on the current receipt for this lens");
+    return request;
+  });
+}
+
+function decideSet(state, v, data, previous) {
+  fields(data, ["caseTip", "lens", "requests", "operator", "reason", "decision"]);
+  requireCase(isPin(previous) && data.caseTip === previous, "finding decisions refer to a different case tip");
+  requireCase(data.decision === "accept", "use accept for the selected replies or decide them separately");
+  requireCase(typeof data.operator === "string" && id.test(data.operator) && nonblank(data.reason),
+    "decision needs an operator ID and reason");
+  requireCase(Array.isArray(data.requests), "supply the reviewed requests");
+  const selected = answeredFindings(v, data.lens, data.requests.map((row) => row?.requestId));
+  const changes = new Map();
+  for (const [index, request] of selected.entries()) {
+    const row = data.requests[index];
+    fields(row, ["requestId", "criterion"]);
+    requireCase(row.criterion === request.criterion, "criterion differs from the reviewed request");
+    if (!equal(request.original, request.reply.finding)) changes.set(request.criterion, request.reply.finding);
+  }
+  // A single correction preserves the superseded assessment and never exposes a partial receipt.
+  if (changes.size) {
+    const receipt = activeReceipt(v, data.lens);
+    const replacement = { ...receipt, findings: receipt.findings.map((f) => changes.get(f.criterion) ?? f) };
+    correct(state, v, { round: v.round, artifactId: v.artifactId, target: "receipt", previousId: selected[0].previousId,
+      operator: data.operator, reason: data.reason, replacement });
+  }
+  for (const request of selected) {
+    if (changes.has(request.criterion)) request.changeId = v.corrections.at(-1).changeId;
+    request.decision = data;
+  }
+}
+
 function applyRecheck(state, v, kind, data, eventId) {
   if (kind === "finding-request") {
     fields(data, ["lens", "criterion", "nonce"]);
@@ -327,6 +370,10 @@ export function transition(state, kind, data, eventId, previous) {
     return state;
   }
   const v = current(state);
+  if (kind === "finding-decide-set") {
+    decideSet(state, v, data, previous);
+    return state;
+  }
   if (["finding-request", "finding-submit", "finding-decide"].includes(kind)) {
     applyRecheck(state, v, kind, data, eventId);
     return state;

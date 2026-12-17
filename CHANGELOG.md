@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Operators can [accept several returned findings on the same receipt](review/cases.md#accept-several-replies-on-one-receipt) in one decision without sending the draft back for another review. Journals using the new event need this version of the CLI to replay.
+
 Coordinators can retain the original request before a draft exists and require its exact bytes for a brief packet, receipt template and closing assessment. See [retain the original brief](review/README.md#retain-the-original-brief).
 
 The stateless review CLI can pin a frozen rubric together with the exact draft before handoff. Packet, template and assessment commands can require the retained pin before producing output. See [pin the draft before handoff](review/README.md#pin-the-draft-before-handoff).
