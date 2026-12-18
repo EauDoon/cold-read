@@ -1,12 +1,14 @@
-import { digest, inspect, publish, result, sources, verify } from "./delivery-model.mjs";
+import { digest, inspect, publish, rebuild, result, sources, verify } from "./delivery-model.mjs";
 import { requireCase } from "./case-model.mjs";
 
 const usage = `node scripts/delivery.mjs check --manifest M --cases CASES --files OUTBOX
 node scripts/delivery.mjs pack --manifest M --cases CASES --files OUTBOX --expect-plan ID --out NEW.tar
+node scripts/delivery.mjs rebuild --manifest M --cases CASES --expect-plan ID --expect-archive SHA256 --out NEW.tar
 node scripts/delivery.mjs verify --manifest M --cases CASES --archive FILE --expect-plan ID --expect-archive SHA256`;
 const commands = {
   check:["manifest","cases","files"],
   pack:["manifest","cases","files","expect-plan","out"],
+  rebuild:["manifest","cases","expect-plan","expect-archive","out"],
   verify:["manifest","cases","archive","expect-plan","expect-archive"]
 };
 
@@ -26,13 +28,16 @@ function run([verb, ...args]) {
     if (opts.has(key)) requireCase(digest(opts.get(key)), "invalid retained digest");
   }
   const members = sources(opts.get("manifest"), opts.get("cases"));
-  const check = verb === "verify" ? result(members, 0) : inspect(members, opts.get("files"));
+  const check = opts.has("files") ? inspect(members, opts.get("files")) : result(members, 0);
   if (check.status === "blocked") { console.log(JSON.stringify(check)); process.exitCode = 2; return; }
   if (verb === "check") { console.log(JSON.stringify(check)); return; }
   requireCase(check.planId === opts.get("expect-plan"), "delivery plan differs from retained pin");
-  if (verb === "pack") {
-    const archiveId = publish(members, opts.get("files"), opts.get("out"));
-    console.log(JSON.stringify({status:"packed", planId:check.planId, archiveId, files:members.length}));
+  if (verb === "pack" || verb === "rebuild") {
+    const archiveId = verb === "pack"
+      ? publish(members, opts.get("files"), opts.get("out"))
+      : rebuild(members, opts.get("out"), opts.get("expect-archive"));
+    const status = verb === "pack" ? "packed" : "rebuilt";
+    console.log(JSON.stringify({status, planId:check.planId, archiveId, files:members.length}));
   } else {
     const archiveId = opts.get("expect-archive");
     verify(members, opts.get("archive"), archiveId);

@@ -64,6 +64,8 @@ test("withdraw a sealed release, stop its delivery and apply its pinned notice t
     assert.deepEqual(f.check(2).slots.map((s) => s.status),[why,"matched"]);
     assert.equal(f.pack(planId,output,2).slots[0].status,why);
     assert.equal(f.verify(planId,archiveId,archive,2).slots[0].status,why);
+    const rebuild = f.delivery("rebuild", {"expect-plan":planId,"expect-archive":archiveId,out:output},2);
+    assert.equal(rebuild.slots[0].status,why);
     assert.equal(existsSync(output),false);
   }
   const notice = f.run(a.case,"withdrawal-notice",{"expect-tip":newTip});
