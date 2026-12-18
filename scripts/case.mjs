@@ -10,6 +10,7 @@ const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "recover-draft": ["round", "out"],
   "receipt-set": ["receipt"],
+  "correct-preview": ["file", "bind-case"],
   "correct-template": ["lens", "criterion"],
   "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request", "expect-reply"],
@@ -30,6 +31,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   evidence-template --case DIR --criterion ID
   receipt-set --case DIR --receipt FILE --receipt FILE [...] (record bound receipts together)
   correct-template --case DIR (--lens LENS | --criterion ID) (private active record)
+  correct-preview --case DIR --file FILE [--bind-case] (simulate a correction without saving)
   receipt|evidence|correct --case DIR --file FILE [--bind-case] (require a case version ID)
   decision-template --case DIR
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
@@ -102,6 +104,20 @@ function run([command, ...args]) {
     }
   }
   const save = (kind, data) => append(dir, snapshot, kind, data);
+  function project(action, input, wouldRecord = true) {
+    const projected = wouldRecord ? transition(structuredClone(state), action, input, undefined, snapshot.tip) : state;
+    const before = current(state);
+    const after = current(projected);
+    const projectedStatus = summary(projected);
+    const stale = new Set(summary(state).pendingRechecks?.filter((r) => r.stale).map((r) => r.requestId));
+    return {
+      caseTip: snapshot.tip,
+      wouldChangeReceipt: !equal(before.receipts, after.receipts),
+      wouldReopenAssessment: Boolean(before.report && !after.report),
+      wouldMakeStale: (projectedStatus.pendingRechecks ?? []).filter((r) => r.stale && !stale.has(r.requestId)),
+      projectedVerdict: preview(projected).verdict, projectedStatus,
+    };
+  }
   if (needsUpgrade(state)) {
     requireCase(["upgrade", "status", "records", "history", "inspect", "recover-draft", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
   }
@@ -237,19 +253,7 @@ function run([command, ...args]) {
       const action = grouped ? "finding-decide-set" : "finding-decide";
       const selection = () => grouped ? { requestIds: input.requests.map((r) => r.requestId) } : { requestId };
       if (command === "finding-preview") {
-        // Apply the real decision rules to a copy. The journal and its tip stay untouched.
-        const projected = transition(structuredClone(state), action, input, undefined, snapshot.tip);
-        const before = current(state);
-        const after = current(projected);
-        const projectedStatus = summary(projected);
-        const stale = new Set(summary(state).pendingRechecks.filter((r) => r.stale).map((r) => r.requestId));
-        return {
-          caseTip: snapshot.tip, ...selection(), decision: input.decision,
-          wouldChangeReceipt: !equal(before.receipts, after.receipts),
-          wouldReopenAssessment: Boolean(before.report && !after.report),
-          wouldMakeStale: projectedStatus.pendingRechecks.filter((r) => r.stale && !stale.has(r.requestId)),
-          projectedVerdict: preview(projected).verdict, projectedStatus,
-        };
+        return { ...project(action, input), ...selection(), decision: input.decision };
       }
       const recorded = !saved || !equal(saved, input);
       if (recorded) {
@@ -278,18 +282,24 @@ function run([command, ...args]) {
       return { round: v.round, artifactId: v.artifactId, target, previousId: active.recordId,
         operator: "", reason: "", replacement: { ...item, caseVersionId: versionId() } };
     }
+    case "correct-preview":
     case "correct": {
       const change = jsonFile("file");
       const v = current(state);
       requireCase(!state.closure, "case is closed");
       if (change?.target === "receipt" || change?.target === "evidence") checkBinding(change.replacement, change.target);
       const latest = v.corrections?.at(-1);
+      let wouldRecord = true;
       if (latest) {
         // Compare the submitted fields, keeping the original serialized event and its fingerprint intact.
         const { original, savedReport, changeId, ...submitted } = latest;
-        if (equal(submitted, change)) break;
+        wouldRecord = !equal(submitted, change);
       }
-      save("correct", change);
+      if (command === "correct-preview") {
+        if (wouldRecord) checkRevisionWrite(state, "correct", change);
+        return { wouldRecord, target: change.target, ...project("correct", change, wouldRecord) };
+      }
+      if (wouldRecord) save("correct", change);
       break;
     }
     case "version": {
