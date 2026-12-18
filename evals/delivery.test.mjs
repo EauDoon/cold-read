@@ -147,3 +147,39 @@ test("delivery refuses a slot alias to approved bytes inside its outbox", (t) =>
     syncBuiltinESMExports();
   }
 });
+
+test("rebuild a lost archive from restored cases without an outbox, matching both retained pins", (t) => {
+  const f = fixture(t);
+  const entries = ["memo", "date"].map((name) => {
+    const body = Buffer.from("\uFEFF" + name + " résumé\r\n");
+    const entry = f.seal(name, body);
+    writeFileSync(join(f.files, entry.name), body);
+    return entry;
+  });
+  f.descriptor(entries);
+  const { planId } = f.check();
+  const original = join(f.root, "packed.tar");
+  const { archiveId } = f.pack(planId, original);
+  const bytes = readFileSync(original);
+  rmSync(original);
+  rmSync(f.files, { recursive: true });
+  f.descriptor(entries.reverse().map((entry) => {
+    const file = join(f.root, entry.case + ".backup");
+    const name = entry.case + "-copy";
+    f.run(entry.case, "backup", { file });
+    f.run(name, "restore", { file, "expect-tip": entry.tip });
+    return { ...entry, case: name };
+  }));
+  const out = join(f.root, "recovered.tar");
+  const options = { "expect-plan": planId, "expect-archive": archiveId, out };
+  for (const key of ["expect-plan", "expect-archive"]) {
+    f.delivery("rebuild", { ...options, [key]: "0".repeat(64) }, 1);
+    assert.equal(existsSync(out), false);
+  }
+  f.delivery("rebuild", { "expect-plan": planId, out }, 1);
+  assert.deepEqual(f.delivery("rebuild", options), { status: "rebuilt", planId, archiveId, files: 2 });
+  assert.deepEqual(readFileSync(out), bytes);
+  assert.equal(f.verify(planId, archiveId, out).status, "verified");
+  assert.match(f.delivery("rebuild", options, 1), /exists/);
+  assert.deepEqual(readFileSync(out), bytes);
+});

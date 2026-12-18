@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Operators can [rebuild a lost archive](review/delivery.md#rebuild-a-lost-archive) from restored cases and both original fingerprints, even when the outgoing folder is gone.
+
 Operators can [file several bound receipts together](review/cases.md#file-several-receipts-together). A rejected file leaves the entire submission unfiled. Journals containing a new `receipt-set` event need an updated CLI to replay.
 
 Operators can [accept several returned findings on the same receipt](review/cases.md#accept-several-replies-on-one-receipt) in one decision without sending the draft back for another review. Journals using the new event need this version of the CLI to replay.
