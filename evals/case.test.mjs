@@ -543,3 +543,44 @@ test("a receipt set can finish an intake started with a single file", (t) => {
   assert.deepEqual(submit(...files).pendingReceipt, []);
   assert.deepEqual(run("history").slice(-3).map((r) => r.kind), ["receipt", "receipt", "receipt"]);
 });
+
+test("a correction form retrieves only the selected active record and follows a correction after restore", (t) => {
+  const { root, run, receipt, file } = workspace(t, full);
+  for (const lens of full.lenses) {
+    run("handoff", ["--lens", lens]);
+    run("receipt", ["--file", file(lens, receipt(lens, "Reader" + lens))]);
+  }
+  const calculation = { ...run("evidence-template", ["--criterion", "sum"]), executionId: "CalcA",
+    inputs: "2 and 1", method: "sum", result: "3", matchesArtifact: true, note: "ADDITION" };
+  run("evidence", ["--file", file("numbers", calculation)]);
+  const { reportId } = run("assess");
+  const before = run("audit");
+  const args = ["--lens", "brief"];
+  const form = run("correct-template", args);
+  assert.equal(form.previousId, run("records").find((r) => r.key === "brief").recordId);
+  assert.equal(form.replacement.reader, "Readerbrief");
+  assert.equal(form.operator, "");
+  assert.equal(form.reason, "");
+  assert.doesNotMatch(JSON.stringify(form), /Readerconsistency|Readerevidence|ADDITION|private original request|Evidence total/);
+  assert.deepEqual(run("correct-template", ["--criterion", "sum"]).replacement, calculation);
+  for (const invalid of [[], ["--criterion", "due"], ["--lens", "all"], [...args, "--criterion", "sum"]]) {
+    run("correct-template", invalid, 1);
+  }
+  assert.deepEqual(run("audit"), before);
+  form.operator = "Operator";
+  form.reason = "Transcribed the original note.";
+  form.replacement.findings[0].note = "The brief includes all terms.";
+  const { tip } = run("correct", ["--file", file("edit", form), "--bind-case"]);
+  const backup = join(root, "changed");
+  const copy = join(root, "copy");
+  run("backup", ["--file", backup]);
+  run("restore", ["--file", backup, "--expect-tip", tip], 0, copy);
+  const active = run("correct-template", args, 0, copy);
+  assert.deepEqual(active.replacement, form.replacement);
+  assert.notEqual(active.previousId, form.previousId);
+  assert.equal(active.previousId, run("records", [], 0, copy).find((r) => r.key === "brief").recordId);
+  assert.notEqual(run("assess").reportId, reportId);
+  const decision = { ...run("decision-template"), operator:"Operator", decision:"hold", reason:"Completed review" };
+  run("close", ["--file", file("close", decision)]);
+  run("correct-template", args, 1);
+});

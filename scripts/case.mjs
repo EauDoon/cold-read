@@ -8,6 +8,7 @@ import { answeredFindings, checkRevisionWrite, current, equal, exportLedger, fin
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "receipt-set": ["receipt"],
+  "correct-template": ["lens", "criterion"],
   "evidence-template": ["criterion"],
   "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request", "expect-reply"],
   "finding-decision-template": ["lens", "criterion", "expect-request", "requests"], "finding-decide": ["file", "bind-case"],
@@ -26,6 +27,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   template --case DIR --lens LENS [--bind-case]
   evidence-template --case DIR --criterion ID
   receipt-set --case DIR --receipt FILE --receipt FILE [...] (record bound receipts together)
+  correct-template --case DIR (--lens LENS | --criterion ID) (private active record)
   receipt|evidence|correct --case DIR --file FILE [--bind-case] (require a case version ID)
   decision-template --case DIR
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
@@ -253,6 +255,19 @@ function run([command, ...args]) {
       if (checking) return { caseTip: snapshot.tip, requestId, wouldRecord: recorded, phase,
         ...(values["pin-reply"] ? { replyId: hash(text) } : {}) };
       return { tip: snapshot.tip, ...status, findingResult: { ...selection(), recorded, phase } };
+    }
+    case "correct-template": {
+      requireCase(!state.closure, "case is closed");
+      const v = current(state);
+      const isReceipt = values.lens !== undefined;
+      requireCase(isReceipt !== (values.criterion !== undefined), "choose one --lens or --criterion");
+      const key = required(isReceipt ? "lens" : "criterion");
+      const target = isReceipt ? "receipt" : "evidence";
+      const active = records(v).find((row) => row.target === target && row.key === key);
+      requireCase(active, "no current " + target + " for that selection");
+      const item = isReceipt ? v.receipts.find((r) => r.lens === key) : v.evidence.find((e) => e.criterion === key);
+      return { round: v.round, artifactId: v.artifactId, target, previousId: active.recordId,
+        operator: "", reason: "", replacement: { ...item, caseVersionId: versionId() } };
     }
     case "correct": {
       const change = jsonFile("file");
