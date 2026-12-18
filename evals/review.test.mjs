@@ -492,3 +492,39 @@ test("the coordinator can pin the exact inputs before preparing or assessing a h
     assert.equal(inconsistent.stdout, "");
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
+
+test("a full first-round report assembled from separate receipts can be used intact in round two", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cold-read-prior-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, value) => writeFileSync(join(dir, name), typeof value === "string" ? value : JSON.stringify(value));
+  save("frozen", frozen);
+  save("request", request);
+  function review(round, text) {
+    save("draft", text);
+    const files = full.lenses.flatMap((lens) => {
+      const r = good(lens, lens + round, text, round);
+      if (round === 1 && lens !== "brief") {
+        Object.assign(r.findings[1], { status: "FAIL", quote: "Friday", note: "a".repeat(2750000) });
+      }
+      save(lens, r);
+      return ["--receipt", lens];
+    });
+    save("numbers", [{ criterion: "price", artifactId: createHash("sha256").update(text).digest("hex"),
+      executionId: "Calc" + round, note: "Checked", matchesArtifact: true }]);
+    return spawnSync(process.execPath, [cli, "assess", "--frozen", "frozen", "--artifact", "draft",
+      "--request", "request", "--round", String(round), "--numeric-evidence", "numbers", ...files,
+      ...(round === 2 ? ["--prior", "prior"] : [])], {cwd: dir, encoding: "utf8", maxBuffer: 8 * 1024 * 1024});
+  }
+  const first = review(1, artifact);
+  assert.equal(first.status, 2, first.stderr);
+  assert.ok(Buffer.byteLength(first.stdout) > 5 * 1024 * 1024);
+  save("prior", first.stdout);
+  const revised = artifact.replace("Friday", "Thursday");
+  const second = review(2, revised);
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(JSON.parse(second.stdout).regression.fixed, 2);
+  assert.match(review(2, artifact).stderr, /revised artifact/);
+  truncateSync(join(dir, "prior"), 36 * 1024 * 1024);
+  assert.match(review(2, revised).stderr, /prior report size limit/);
+});
