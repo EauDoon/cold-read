@@ -149,3 +149,25 @@ test("only a current release can be withdrawn, even when it has used all 256 ord
   cli("recovery","assemble",{...options,"expect-plan":planId,"expect-backup":checkpoint.backupId,out:assembled});
   assert.deepEqual(readFileSync(assembled),readFileSync(file));
 });
+
+test("prepare a withdrawal from original record bytes without changing release status", (t) => {
+  const f = fixture(t);
+  const entry = f.seal("draft","Approved wording.");
+  const evidence = Buffer.from([0,255,42,13,10]);
+  const options = {"expect-tip":entry.tip, "operator-record":f.put("operator","PRIVATE_OPERATOR_RECORD"),
+    "evidence-record":f.put("evidence",evidence), "reason-code":"artifact-error"};
+  const before = f.run(entry.case,"audit");
+  const prepare = (args,code) => f.run(entry.case,"withdraw-template",args,code);
+  const form = prepare(options);
+  assert.deepEqual(form,{...decision(f,entry),evidenceRef:sha(evidence)});
+  for (const wrong of [{"expect-tip":"0".repeat(64)},{"reason-code":"unknown"},{"operator-record":f.put("empty","")}]) {
+    prepare({...options,...wrong},1);
+  }
+  const { "expect-tip": tip, ...unpinned } = options;
+  prepare(unpinned,1);
+  assert.deepEqual(f.run(entry.case,"audit"),before);
+  const recorded = f.run(entry.case,"withdraw",{"expect-tip":tip,file:f.put("decision",form)});
+  assert.equal(recorded.decision,"withdrawn");
+  prepare({...options,"expect-tip":recorded.tip},1);
+  assert.equal(f.run(entry.case,"audit").tip,recorded.tip);
+});

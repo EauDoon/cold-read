@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { recoveryOutput } from "./recovery-model.mjs";
 import { parseArgs } from "node:util";
 import { parseInputJson } from "./review.mjs";
-import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore, writeNew } from "./case-store.mjs";
+import { append, applyWithdrawal, backup, loadCase, openCase, readBytes, readText, restore, writeNew } from "./case-store.mjs";
 import { answeredFindings, checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hasNumericBrief, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
 
 const commands = {
@@ -20,6 +20,7 @@ const commands = {
   "finding-review": ["expect-request"], "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
   "decision-template": [], close: ["file", "bind-case"],
+  "withdraw-template": ["operator-record", "evidence-record", "reason-code"],
   withdraw: ["file"], "withdrawal-notice": [], "apply-withdrawal": ["file", "expect-withdrawal"],
   status: [], history: [], inspect: ["round"], ledger: [], audit: [], backup: ["file"], restore: ["file"]
 };
@@ -44,6 +45,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   finding-decision-template --case DIR --lens LENS --requests ID,ID[,ID...] (accept selected replies together)
   finding-preview --case DIR --file FILE [--bind-case]
   finding-decide --case DIR --file FILE [--bind-case]
+  withdraw-template --case DIR --expect-tip CLOSURE_TIP --operator-record FILE --evidence-record FILE --reason-code CODE
   withdraw --case DIR --file DECISION
   withdrawal-notice --case DIR [--expect-tip WITHDRAWAL_TIP]
   apply-withdrawal --case DIR --file NOTICE --expect-withdrawal WITHDRAWAL_TIP
@@ -122,6 +124,20 @@ function run([command, ...args]) {
     requireCase(["upgrade", "status", "records", "history", "inspect", "recover-draft", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
   }
   switch (command) {
+    case "withdraw-template": {
+      const closureTip = required("expect-tip");
+      requireCase(state.closure?.decision === "release" && !state.withdrawal, "withdrawal requires a current release");
+      const recordHash = (option) => {
+        const bytes = readBytes(required(option), 5 * 1024 * 1024);
+        requireCase(bytes.length, "empty --" + option);
+        return hash(bytes);
+      };
+      const decision = { closureTip, reportId: state.closure.reportId, artifactId: current(state).artifactId,
+        reasonCode: required("reason-code"), operatorRef: recordHash("operator-record"), evidenceRef: recordHash("evidence-record") };
+      // Validate the same decision as withdraw without appending a terminal event.
+      transition({ ...state }, "withdraw", decision, undefined, closureTip);
+      return decision;
+    }
     case "withdraw": {
       const data = jsonFile("file");
       if (!state.withdrawal || !equal(snapshot.events.at(-1).data, data)) save("withdraw", data);
