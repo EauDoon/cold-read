@@ -4,7 +4,7 @@ A case keeps a frozen rubric, artifact versions, handoff records, receipts, nume
 
 Run these commands from the repository checkout using Node 18 or newer on a POSIX filesystem with hard links and directory sync. Choose a private, durable parent directory outside the checkout. Case directories and backups contain the original material in plain text. Keep packets, receipts and backups beside the case, outside its journal directory.
 
-Supply each option once per command. If a saved command already includes `--case`, `--artifact` or `--expect-tip`, replace the existing value when you change it. A repeated option exits 1 before the command opens a case or writes a record, even when both values match.
+Supply each option once per command, except for the separate `--receipt` files on `receipt-set`. If a saved command already includes `--case`, `--artifact` or `--expect-tip`, replace the existing value when you change it. A repeated option exits 1 before the command opens a case or writes a record, even when both values match.
 
 ## Open a case before drafting
 
@@ -51,6 +51,21 @@ node scripts/case.mjs receipt --case "$case_dir" --file "$work/brief-receipt.jso
 ```
 
 An identical receipt or evidence submission can be retried. A conflicting second receipt for a lens or evidence record for the same criterion fails. Use the correction workflow below to amend an error in an open case.
+
+### File several receipts together
+
+If two or more lenses are ready, use the bound templates from this round. File them in one command instead of running the three imports above.
+
+```sh
+node scripts/case.mjs receipt-set --case "$case_dir" \
+  --receipt "$work/evidence-receipt.json" \
+  --receipt "$work/consistency-receipt.json" \
+  --receipt "$work/brief-receipt.json"
+```
+
+Every file needs its original `caseVersionId`. Supply each lens once. You can include identical receipts already filed. A stale file, conflicting receipt, missing handoff or reused reader leaves all new receipts unfiled. Correct the files and retry the entire set. An identical retry in a different file order keeps the same tip.
+
+When two or more receipts are new, the journal records one `receipt-set` event. Use this CLI version or newer to replay or restore it. One new receipt uses the existing single-record format. Older journals stay readable.
 
 ## Record operator evidence and decide the round
 
