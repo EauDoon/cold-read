@@ -132,9 +132,18 @@ export function result(members, extra) {
 }
 
 export function publish(members, folder, out) {
+  return writeArchive(members, out, [directory(folder)]);
+}
+
+export function rebuild(members, out, archiveId) {
+  requireCase(digest(archiveId), "supply the original archive digest");
+  return writeArchive(members, out, [], archiveId);
+}
+
+function writeArchive(members, out, excluded, expected) {
   const dest = resolve(out);
   const parent = directory(dirname(dest));
-  const forbidden = [directory(folder), ...members.map((m) => m.dir)];
+  const forbidden = [...excluded, ...members.map((m) => m.dir)];
   requireCase(forbidden.every((root) => parent !== root && !parent.startsWith(root + sep)),
     "write archive outside the outbox and source journals");
   // Protect other journals as well, including ones outside the supplied case root.
@@ -143,6 +152,8 @@ export function publish(members, folder, out) {
     if (dirname(path) === path) break;
   }
   const archive = deliveryArchive(ordered(members));
+  const archiveId = hash(archive);
+  requireCase(expected === undefined || archiveId === expected, "rebuilt archive differs from retained digest");
   writeNew(dest, archive, () => {
     for (const member of members) {
       let tip;
@@ -151,7 +162,7 @@ export function publish(members, folder, out) {
       requireCase(tip === member.pin.tip, "source changed before archive publication");
     }
   });
-  return hash(archive);
+  return archiveId;
 }
 
 export function verify(members, path, archiveId) {
