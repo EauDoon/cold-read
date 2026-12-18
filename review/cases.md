@@ -116,6 +116,14 @@ node scripts/case.mjs correct-template --case "$case_dir" --criterion sum > "$wo
 
 The form contains the current record, its `previousId` and the draft’s `caseVersionId`. Fill in `operator` and `reason`, edit the fields that need correcting inside `replacement`, and keep the IDs unchanged. Submit that file using `correct --bind-case` as shown below. If another correction superseded it, generate a fresh form and compare the active record with your source before retrying.
 
+Before recording an edit, check its effect on the verdict, finalized assessment and pending reader requests.
+
+```sh
+node scripts/case.mjs correct-preview --case "$case_dir" --file "$work/receipt-edit.json" --bind-case
+```
+
+Review `projectedVerdict`, `wouldReopenAssessment` and `wouldMakeStale`. A retry of the latest saved correction shows `wouldRecord: false`. Preview leaves the journal unchanged. To record the same edit, use `correct` and supply the preview’s `caseTip` as `--expect-tip`. Preview again if you change the file or the case advances.
+
 For the complete list, run `records`. Use `inspect` for the full round’s private contents. A correction is an additional journal event on the current, open artifact version. It preserves the previous record, operator, reason and any finalized assessment it superseded.
 
 ```sh
