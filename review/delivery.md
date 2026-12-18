@@ -44,6 +44,17 @@ Verify replays the sealed journals, reconstructs the exact expected archive, and
 
 ## Recover and inspect independently
 
-Restore each case backup into a new case directory with the audit tip retained at closure. Update the manifest's local case directory names as necessary. With the same outgoing names, sealed cases and bytes, a changed manifest order or a restored case directory reproduces the plan and archive exactly. Repacking also needs a matching outgoing directory. An independent tar reader can list the regular members and hash their contents. For example, run `tar -tf approved.tar` and `sha256sum approved.tar` locally.
+Restore each case backup into a new case directory with the audit tip retained at closure. Update the manifest's local case directory names as necessary. With the same outgoing names, sealed cases and bytes, a changed manifest order or a restored case directory reproduces the plan and archive exactly. The original `pack` command also needs a matching outgoing directory. An independent tar reader can list the regular members and hash their contents. For example, run `tar -tf approved.tar` and `sha256sum approved.tar` locally.
+
+### Rebuild a lost archive
+
+If the original archive and outbox are both gone, restore the cases and confirm there are no later withdrawals before rebuilding. Use the plan ID and archive SHA-256 retained from the original delivery.
+
+```sh
+node scripts/delivery.mjs rebuild --manifest manifest.json --cases cases \
+  --expect-plan "$approved_plan" --expect-archive "$archive_sha256" --out recovered.tar
+```
+
+The command reconstructs the archive from the approved artifacts. Both pins must match before a new file is written. An existing destination stays intact. A changed or withdrawn source blocks recovery. An offline copy cannot reveal a later withdrawal it has never received. Keep the recovered file private. To prepare a new delivery, use `check` and `pack` with the actual outgoing files.
 
 The operator determines which cases belong in the manifest and who may receive the archive. The result proves the selected sealed versions match the package under the supplied pins. It does not identify the reviewer, judge the artifact's factual accuracy, or record delivery to a recipient. Keep the case store, outbox and destination under local operator control while packing.
