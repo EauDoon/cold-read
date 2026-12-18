@@ -90,6 +90,14 @@ test("advance an earlier backup across a terminal withdrawal using only later ev
   const delta = join(f.root,"transfer.json"), out = join(f.root,"advanced.backup");
   const fixed = {base,"expect-base":baseId,"expect-target":targetId};
   const sent = cli("recovery","delta",{...fixed,target,out:delta});
+  const withoutBase = join(f.root,"from-checkpoint.json");
+  const pins = {"base-events":String(events.length),"expect-base":baseId,"expect-target":targetId,target,out:withoutBase};
+  for (const invalid of [{base},{"base-events":"0"},{"base-events":"5"},{"base-events":"7"},{"expect-base":targetId}]) {
+    cli("recovery","delta",{...pins,...invalid},1);
+    assert.equal(existsSync(withoutBase),false);
+  }
+  assert.deepEqual(cli("recovery","delta",pins),sent);
+  assert.deepEqual(readFileSync(withoutBase),readFileSync(delta));
   const transfer = JSON.parse(readFileSync(delta));
   assert.deepEqual(transfer.events,[retained.events.at(-1)]);
   assert.equal(receiptHash(delta),sent.deltaId);
