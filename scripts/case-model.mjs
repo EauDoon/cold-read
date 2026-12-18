@@ -415,6 +415,12 @@ export function transition(state, kind, data, eventId, previous) {
     handoff(state, data.lens);
     requireCase(!v.dispatched.includes(data.lens), "lens already dispatched");
     v.dispatched.push(data.lens);
+  } else if (kind === "receipt-set") {
+    fields(data, ["receipts"]);
+    requireCase(Array.isArray(data.receipts) && data.receipts.length >= 2 &&
+      data.receipts.length <= state.frozen.rubric.lenses.length, "invalid receipt count");
+    // Reuse the individual intake rules for every prefix before publishing the one event.
+    for (const receipt of data.receipts) transition(state, "receipt", receipt);
   } else if (kind === "receipt") {
     requireCase(v.dispatched.includes(data?.lens), "lens has no recorded handoff");
     assessment(state, v, [...v.receipts, data], v.evidence);
