@@ -211,6 +211,16 @@ node scripts/case.mjs audit --case "$work/recovered" --expect-tip "$saved_tip"
 node scripts/case.mjs status --case "$work/recovered"
 ```
 
+### Recover a lost working draft
+
+To recover only the reviewed text from a verified case or restored backup, choose the round and supply the audit tip retained for that snapshot.
+
+```sh
+node scripts/case.mjs recover-draft --case "$case_dir" --round 1 --expect-tip "$saved_tip" --out "$work/recovered.md"
+```
+
+Use a new private filename outside the journals. The command preserves the UTF-8 marker and line endings, leaves existing files alone and prints only the tip, round and artifact fingerprint. The recovered text can be an earlier, blocked or withdrawn draft. Check the case status and use the [delivery workflow](delivery.md) for any release.
+
 A matching audit tip authenticates the snapshot only to the extent that you trust the separately retained tip. Someone with control of the directory can replace a journal and recompute its hashes. A backup contains only events committed through its tip. A concurrent writer can advance the live case after that snapshot. On a stale-tip or concurrent-write error, read status and history, reconcile the action, then retry against the new tip. An interrupted operation can leave an uncommitted temporary file that the loader ignores. Preserve a damaged directory for investigation and resume from the verified restored copy. If every available directory contains a gap or unreadable event, [recover a damaged case](recovery.md) from complementary replicas and the pins retained while it was healthy.
 
 ## Migration and acceptance
