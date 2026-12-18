@@ -12,12 +12,21 @@ Save the genesis digest, current tip, event count and backup SHA-256 independent
 
 ## Transfer only the events added since an earlier backup
 
-An operator who already holds an older case backup can receive the later events without receiving the earlier artifact and review entries again. On the sending machine, make an ordinary backup of the later journal and retain its SHA-256. Use the actual earlier backup held by the recipient. Both backups must belong to one case, with the earlier events intact.
+An operator who already holds an older case backup can receive the later events without receiving the earlier artifact and review entries again. On the sending machine, make an ordinary backup of the later journal and retain its SHA-256. Use the earlier backup held by the recipient or its retained checkpoint as described below. Both backups must belong to one case, with the earlier events intact.
 
 ```sh
 node scripts/recovery.mjs delta --base earlier.backup --expect-base "$EARLIER_SHA" \
   --target later.backup --expect-target "$LATER_SHA" --out update.json
 ```
+
+If only the recipient still has the earlier standard backup, use its independently retained event count and backup SHA-256. For example, to send changes since event six, run
+
+```sh
+node scripts/recovery.mjs delta --base-events 6 --expect-base "$EARLIER_SHA" \
+  --target later.backup --expect-target "$LATER_SHA" --out update.json
+```
+
+The sender reconstructs that earlier snapshot in memory and checks the exact backup digest before writing the update. A wrong count, a different history or a backup with nonstandard formatting fails the comparison. Use the original `--base` file for a nonstandard backup. The recipient still needs their original file for `advance`.
 
 Transfer the update privately. Give the recipient the approved later backup digest and update digest through a trusted channel. Later events may themselves contain private artifact or review content. On the receiving machine, use a fresh backup filename outside case directories.
 
