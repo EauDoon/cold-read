@@ -496,3 +496,50 @@ test("concurrent dispatch with a pinned tip has one winner and creates a replaya
   assert.equal(run("audit").events,3);
 });
 
+
+test("bound receipts are filed together or not at all, including on a restored journal", (t) => {
+  const { root, run, file, receipt } = workspace(t, full);
+  const inputs = full.lenses.map((lens) => {
+    run("handoff", ["--lens", lens]);
+    const { caseVersionId } = run("template", ["--lens", lens, "--bind-case"]);
+    return { ...receipt(lens, lens), caseVersionId };
+  });
+  const [first, second, third] = inputs;
+  const before = run("audit");
+  const submit = (rows, code = 0, dir) => run("receipt-set", rows.flatMap((row, i) =>
+    ["--receipt", file("row-" + i, row)]), code, dir);
+  for (const bad of [first, { ...third, reader: first.reader.toUpperCase() },
+    { ...third, caseVersionId: "0".repeat(64) }, receipt(third.lens, third.reader), "incomplete"]) {
+    submit([first, second, bad], 1);
+    assert.deepEqual(run("audit"), before);
+  }
+  submit([first], 1);
+  const saved = submit(inputs);
+  assert.deepEqual(saved.pendingReceipt, []);
+  assert.equal(run("audit").events, before.events + 1);
+  assert.equal(run("history").at(-1).kind, "receipt-set");
+  const backup = join(root, "receipts-backup");
+  const copy = join(root, "restored");
+  run("backup", ["--file", backup]);
+  run("restore", ["--file", backup, "--expect-tip", saved.tip], 0, copy);
+  assert.equal(submit([third, first, second], 0, copy).tip, saved.tip);
+  submit([first, first], 1, copy);
+  submit([first, { ...third, reader: "Changed" }], 1, copy);
+  assert.deepEqual(run("audit", [], 0, copy), run("audit"));
+  assert.deepEqual(run("inspect", ["--round", "1"], 0, copy).receipts,
+    inputs.map(({ caseVersionId, ...item }) => item));
+});
+
+test("a receipt set can finish an intake started with a single file", (t) => {
+  const { run, file, receipt } = workspace(t, full);
+  const files = full.lenses.map((lens) => {
+    run("handoff", ["--lens", lens]);
+    const { caseVersionId } = run("template", ["--lens", lens, "--bind-case"]);
+    return file(lens, { ...receipt(lens, lens), caseVersionId });
+  });
+  run("receipt", ["--file", files[0]]);
+  const submit = (...paths) => run("receipt-set", paths.flatMap((path) => ["--receipt", path]));
+  assert.deepEqual(submit(...files.slice(0, 2)).pendingReceipt, ["brief"]);
+  assert.deepEqual(submit(...files).pendingReceipt, []);
+  assert.deepEqual(run("history").slice(-3).map((r) => r.kind), ["receipt", "receipt", "receipt"]);
+});
