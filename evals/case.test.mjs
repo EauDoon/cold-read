@@ -12,7 +12,7 @@ const cli = fileURLToPath(new URL("../scripts/case.mjs", import.meta.url));
 const full = JSON.parse(readFileSync(new URL("../review/rubric.json", import.meta.url)));
 const lite = { tier: "LITE", lenses: ["all"], criteria: full.criteria.map(({ id, rule }) => ({ id, rule })) };
 
-function workspace(t, rubric = lite) {
+function workspace(t, rubric = lite, draft = "Evidence total 3 on Monday") {
   const root = mkdtempSync(join(tmpdir(), "cold-case-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, "case");
@@ -27,7 +27,7 @@ function workspace(t, rubric = lite) {
     return code === 1 ? result.stderr : JSON.parse(result.stdout);
   }
   run("init", ["--rubric", file("rubric", "\uFEFF" + JSON.stringify(rubric)), ...(rubric.lenses.includes("brief") ? ["--request", file("brief", "private original request")] : [])]);
-  run("version", ["--artifact", file("draft", "Evidence total 3 on Monday")]);
+  run("version", ["--artifact", file("draft", draft)]);
   function receipt(lens, reader, fail) {
     const r = run("template", ["--lens", lens]);
     r.reader = reader;
@@ -583,4 +583,30 @@ test("a correction form retrieves only the selected active record and follows a 
   const decision = { ...run("decision-template"), operator:"Operator", decision:"hold", reason:"Completed review" };
   run("close", ["--file", file("close", decision)]);
   run("correct-template", args, 1);
+});
+
+test("recover a private draft byte for byte from a pinned restore without exporting the journal", (t) => {
+  const draft = "\uFEFFTotal 420\r\nDue 7 May\r\n";
+  const { root, dir, file, run } = workspace(t, full, draft);
+  const backup = join(root, "retained");
+  const copy = join(root, "copy");
+  const { tip } = run("backup", ["--file", backup]);
+  run("restore", ["--file", backup, "--expect-tip", tip], 0, copy);
+  const out = join(root, "recovered.md");
+  const recover = (args, code) => run("recover-draft", args, code, copy);
+  const args = ["--round", "1", "--out", out];
+  const pin = ["--expect-tip", tip];
+  recover(args, 1);
+  recover([...args, "--expect-tip", "0".repeat(64)], 1);
+  recover(["--round", "2", "--out", out, ...pin], 1);
+  recover(["--round", "1", "--out", join(dir, "extra"), ...pin], 1);
+  assert.equal(run("audit").tip, tip);
+  assert.deepEqual(recover([...args, ...pin], 0), {
+    tip, round: 1, artifactId: createHash("sha256").update(draft).digest("hex")
+  });
+  assert.deepEqual(readFileSync(out), Buffer.from(draft));
+  file("recovered.md", "newer work");
+  recover([...args, ...pin], 1);
+  assert.equal(readFileSync(out, "utf8"), "newer work");
+  assert.equal(run("audit", [], 0, copy).tip, tip);
 });

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
+import { recoveryOutput } from "./recovery-model.mjs";
 import { parseArgs } from "node:util";
 import { parseInputJson } from "./review.mjs";
-import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore } from "./case-store.mjs";
+import { append, applyWithdrawal, backup, loadCase, openCase, readText, restore, writeNew } from "./case-store.mjs";
 import { answeredFindings, checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hasNumericBrief, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
 
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
+  "recover-draft": ["round", "out"],
   "receipt-set": ["receipt"],
   "correct-template": ["lens", "criterion"],
   "evidence-template": ["criterion"],
@@ -44,6 +46,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   withdrawal-notice --case DIR [--expect-tip WITHDRAWAL_TIP]
   apply-withdrawal --case DIR --file NOTICE --expect-withdrawal WITHDRAWAL_TIP
   preview|assess|records|status|history|ledger|audit --case DIR
+  recover-draft --case DIR --round 1|2 --expect-tip DIGEST --out NEW
   inspect --case DIR --round 1|2
   upgrade --case DIR (for an affected open 2.0 round)
   backup --case DIR --file NEW
@@ -100,7 +103,7 @@ function run([command, ...args]) {
   }
   const save = (kind, data) => append(dir, snapshot, kind, data);
   if (needsUpgrade(state)) {
-    requireCase(["upgrade", "status", "records", "history", "inspect", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
+    requireCase(["upgrade", "status", "records", "history", "inspect", "recover-draft", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
   }
   switch (command) {
     case "withdraw": {
@@ -120,10 +123,16 @@ function run([command, ...args]) {
     case "status": return { tip: snapshot.tip, ...summary(state) };
     case "audit": return { verified: true, events: snapshot.events.length, tip: snapshot.tip };
     case "history": return snapshot.events.map(({ seq, time, kind, digest }) => ({ seq, time, kind, digest }));
+    case "recover-draft":
     case "inspect": {
       const round = required("round");
       requireCase(["1", "2"].includes(round) && state.versions[Number(round) - 1], "unknown artifact version");
       const v = state.versions[Number(round) - 1];
+      if (command === "recover-draft") {
+        required("expect-tip");
+        writeNew(recoveryOutput(required("out")), v.artifact);
+        return { tip: snapshot.tip, round: v.round, artifactId: v.artifactId };
+      }
       return { ...v, ...(state.replacement ? { replacement: state.replacement } : {}), ...(v === state.versions.at(-1) && state.closure ? { closure: state.closure, ...(state.withdrawal ? { withdrawal: state.withdrawal } : {}) } : {}) };
     }
     case "backup":
