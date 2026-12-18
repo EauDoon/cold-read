@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Readers can open a finding packet when the draft and brief together exceed the single-document limit. Each original input retains its 5 MiB allowance.
+
 Operators can [rebuild a lost archive](review/delivery.md#rebuild-a-lost-archive) from restored cases and both original fingerprints, even when the outgoing folder is gone.
 
 Operators can [file several bound receipts together](review/cases.md#file-several-receipts-together). A rejected file leaves the entire submission unfiled. Journals containing a new `receipt-set` event need an updated CLI to replay.

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -835,4 +836,38 @@ test("a later correction of the same receipt also invalidates an entire selectio
   c.run("finding-decision-template", args, 1);
   c.submit("finding-decide", {...template, caseTip:changed.tip, decision:"accept", reason:"Confirmed", operator:"Op"}, 1);
   assert.deepEqual(c.run("audit"), changed);
+});
+
+test("a standalone reader can use a combined packet larger than either original input", (t) => {
+  const ctx = sandbox(t);
+  const standalone = join(ctx.root, "review.mjs");
+  copyFileSync(fileURLToPath(new URL("../scripts/review.mjs", import.meta.url)), standalone);
+  const hash = (text) => createHash("sha256").update(text).digest("hex");
+  const c = ctx.open("reader-large", true);
+  const request = c.request("brief", "brief");
+  const artifact = "A quoted row.\r\n".repeat(300000);
+  const packet = { ...request, artifact, artifactId: hash(artifact), request: brief.repeat(20000) };
+  assert.ok(Buffer.byteLength(JSON.stringify(packet)) > 5 * 1024 * 1024);
+  function invoke(input, reply, code = 0) {
+    const args = [standalone, reply ? "check-finding-reply" : "finding-reply-template",
+      "--file", ctx.file("packet.json", input), "--expect-request", request.requestId];
+    if (reply) args.push("--reply", ctx.file("reply.json", reply));
+    const result = spawnSync(process.execPath, args, {encoding:"utf8", cwd:ctx.root, timeout:20000});
+    assert.ifError(result.error);
+    assert.equal(result.status, code, result.stderr);
+    if (code) {
+      assert.equal(result.stdout, "");
+      return result.stderr;
+    }
+    return JSON.parse(result.stdout);
+  }
+  const reply = invoke(packet);
+  assert.equal(reply.requestId, request.requestId);
+  reply.reader = "PrivateOriginalbrief";
+  reply.finding = { criterion:"brief", status:"PASS", note:"Checked the quoted rows." };
+  assert.deepEqual(invoke(packet, reply), { checked:true });
+  assert.match(invoke({ ...packet, artifact: artifact + "!" }, reply, 1), /draft differs/);
+  assert.match(invoke({ ...packet, request: "é".repeat(2621441) }, null, 1), /brief exceeds 5 MiB/);
+  const large = "a".repeat(5 * 1024 * 1024 + 1);
+  assert.match(invoke({ ...packet, artifact:large, artifactId:hash(large) }, null, 1), /draft exceeds 5 MiB/);
 });
