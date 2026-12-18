@@ -10,7 +10,18 @@ Retrieve the audit tip retained at closure, then confirm the case, artifact ID a
 node scripts/case.mjs status --case "$case_dir" --expect-tip "$closure_tip"
 ```
 
-Keep a private record of the operator's authority and the evidence that led to withdrawal. Hash each record's exact bytes with a trusted local tool such as `sha256sum`. Save a decision file using the resulting lowercase SHA-256 values. The reason codes are `artifact-error`, `review-error` and `authorization-change`.
+Keep a private record of the operator's authority and the evidence that led to withdrawal. The reason codes are `artifact-error`, `review-error` and `authorization-change`.
+
+Prepare the decision from those two records and the retained closure tip. Choose a new private filename for the output.
+
+```sh
+node scripts/case.mjs withdraw-template --case "$case_dir" --expect-tip "$closure_tip" \
+  --operator-record authority.pdf --evidence-record findings.txt --reason-code artifact-error > decision.json
+```
+
+Check the command succeeded. It hashes the exact bytes of each nonempty regular file up to 5 MiB and fills in the release fingerprints. It prints only the decision fields. The release stays in effect until you submit the decision. Confirm the records, authority and reason before submission.
+
+For larger records, hash each file separately with a trusted tool such as `sha256sum` and prepare the same JSON by hand.
 
 ```json
 {
