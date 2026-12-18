@@ -347,6 +347,9 @@ export function ledger(report) {
 }
 
 const inputLimit = 5 * 1024 * 1024;
+// A FULL report can include notes from six separate receipts and numeric evidence.
+// Reserve space for the CLI's report fields and pretty printing.
+const priorLimit = 7 * inputLimit + 64 * 1024;
 // A finding packet combines a draft with a brief or selected rubric rules.
 // JSON escaping can expand each source byte to six, plus the envelope and IDs.
 const packetLimit = 2 * 6 * inputLimit + 8192;
@@ -357,6 +360,7 @@ function readText(path, limit = inputLimit) {
     const stat = fstatSync(fd);
     must(stat.isFile() && stat.size <= limit, limit === packetLimit
       ? "expected a regular file within the finding packet size limit"
+      : limit === priorLimit ? "expected a regular file within the prior report size limit"
       : "each input must be a regular file no larger than 5 MiB");
     const data = Buffer.alloc(stat.size + 1);
     let offset = 0;
@@ -373,7 +377,7 @@ function readText(path, limit = inputLimit) {
 }
 // Editors may mark a JSON document as UTF-8. Draft and request hashes still include their exact text.
 export function parseInputJson(text) { return JSON.parse(text.replace(/^\uFEFF/, "")); }
-function readJson(path) { return parseInputJson(readText(path)); }
+function readJson(path, limit) { return parseInputJson(readText(path, limit)); }
 const usage = `Usage:
   node scripts/review.mjs freeze --rubric rubric.json
   node scripts/review.mjs finding-reply-template --file recheck.json [--expect-request REQUEST_ID]
@@ -471,7 +475,7 @@ export function cli(argv) {
   const report = assess({
     frozen, artifact, round, request, receipts,
     numericEvidence: values["numeric-evidence"] ? readJson(values["numeric-evidence"]) : undefined,
-    prior: values.prior ? readJson(values.prior) : undefined,
+    prior: values.prior ? readJson(values.prior, priorLimit) : undefined,
   });
   return { output: values.ledger ? ledger(report) : report, exit: report.verdict === "BLOCKED" || (values["require-clean"] && report.verdict !== "CLEAN") ? 2 : 0 };
 }
