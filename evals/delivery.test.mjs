@@ -5,7 +5,7 @@ import fs, { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync,
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import test from "node:test";
-import { fixture } from "./support/delivery-case.mjs";
+import { cli, fixture } from "./support/delivery-case.mjs";
 import { inspect, sources } from "../scripts/delivery-model.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -182,4 +182,40 @@ test("rebuild a lost archive from restored cases without an outbox, matching bot
   assert.equal(f.verify(planId, archiveId, out).status, "verified");
   assert.match(f.delivery("rebuild", options, 1), /exists/);
   assert.deepEqual(readFileSync(out), bytes);
+});
+
+test("a recipient checks extracted files using only the original archive digest", (t) => {
+  const f = fixture(t);
+  const entries = ["zulu", "alpha"].map((name) => {
+    const bytes = Buffer.from("\uFEFF" + name + " café\r\n");
+    const entry = f.seal(name, bytes);
+    writeFileSync(join(f.files, entry.name), bytes);
+    return entry;
+  });
+  f.descriptor(entries);
+  const archive = join(f.root, "packed.tar");
+  f.pack(f.check().planId, archive);
+  const digest = sha(readFileSync(archive));
+  const folder = join(f.root, "recipient");
+  mkdirSync(folder);
+  const extracted = spawnSync("tar", ["-xf", archive, "-C", folder]);
+  assert.equal(extracted.status, 0);
+  const received = (code = 0, id = digest) => cli("delivery", "received", { files:folder, "expect-archive":id }, code);
+  assert.deepEqual(received(), { status:"matched", files:2 });
+  assert.deepEqual(received(2, "0".repeat(64)), { status:"different", files:2 });
+  const original = join(folder, entries[0].name);
+  const moved = join(folder, "renamed.md");
+  const saved = readFileSync(original);
+  renameSync(original, moved);
+  assert.deepEqual(received(2), { status:"different", files:2 });
+  writeFileSync(original, saved);
+  assert.deepEqual(received(2), { status:"different", files:3 });
+  rmSync(moved);
+  writeFileSync(original, saved.toString().replace("\r\n", "\n"));
+  assert.equal(received(2).status, "different");
+  rmSync(original);
+  assert.deepEqual(received(2), { status:"different", files:1 });
+  writeFileSync(original, saved);
+  assert.equal(received().status, "matched");
+  assert.deepEqual(readFileSync(original), saved);
 });

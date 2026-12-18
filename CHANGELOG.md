@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+A recipient can [check an extracted delivery folder](review/delivery.md#check-the-extracted-files-as-a-recipient) with the original archive digest and no operator journals.
+
 Operators can [prepare a correction](review/cases.md#correct-an-accepted-record) from one active receipt or calculation with the current record and case version IDs filled in.
 
 Readers can open a finding packet when the draft and brief together exceed the single-document limit. Each original input retains its 5 MiB allowance.
