@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Operators can [file several bound receipts together](review/cases.md#file-several-receipts-together). A rejected file leaves the entire submission unfiled. Journals containing a new `receipt-set` event need an updated CLI to replay.
+
 Operators can [accept several returned findings on the same receipt](review/cases.md#accept-several-replies-on-one-receipt) in one decision without sending the draft back for another review. Journals using the new event need this version of the CLI to replay.
 
 Coordinators can retain the original request before a draft exists and require its exact bytes for a brief packet, receipt template and closing assessment. See [retain the original brief](review/README.md#retain-the-original-brief).
