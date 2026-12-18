@@ -107,7 +107,16 @@ When you resume an older open revision, check `status` for `staleCalculations`. 
 
 ## Correct an accepted record
 
-When the draft is correct but an operator transcribed a source record incorrectly, run `records` to identify the active receipt or calculation. Use `inspect` for its private contents. A correction is an additional journal event on the current, open artifact version. It preserves the previous record, operator, reason and any finalized assessment it superseded.
+When the draft is correct but an operator transcribed a source record incorrectly, prepare a private correction for that record. Select a receipt by lens or a calculation by criterion.
+
+```sh
+node scripts/case.mjs correct-template --case "$case_dir" --lens consistency > "$work/receipt-edit.json"
+node scripts/case.mjs correct-template --case "$case_dir" --criterion sum > "$work/sum-edit.json"
+```
+
+The form contains the current record, its `previousId` and the draft’s `caseVersionId`. Fill in `operator` and `reason`, edit the fields that need correcting inside `replacement`, and keep the IDs unchanged. Submit that file using `correct --bind-case` as shown below. If another correction superseded it, generate a fresh form and compare the active record with your source before retrying.
+
+For the complete list, run `records`. Use `inspect` for the full round’s private contents. A correction is an additional journal event on the current, open artifact version. It preserves the previous record, operator, reason and any finalized assessment it superseded.
 
 ```sh
 node scripts/case.mjs records --case "$case_dir"
