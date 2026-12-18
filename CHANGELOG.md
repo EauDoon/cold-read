@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+Operators can [prepare a correction](review/cases.md#correct-an-accepted-record) from one active receipt or calculation with the current record and case version IDs filled in.
+
 Readers can open a finding packet when the draft and brief together exceed the single-document limit. Each original input retains its 5 MiB allowance.
 
 Operators can [rebuild a lost archive](review/delivery.md#rebuild-a-lost-archive) from restored cases and both original fingerprints, even when the outgoing folder is gone.
