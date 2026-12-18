@@ -14,8 +14,19 @@ function pinnedText(file, expected, limit = maxFile) {
 }
 
 export function makeUpdate(v) {
-  const base = decodeBackup(pinnedText(v.base,v["expect-base"]));
   const target = decodeBackup(pinnedText(v.target,v["expect-target"]));
+  let base;
+  if (v["base-events"] !== undefined) {
+    const count = Number(v["base-events"]);
+    requireCase(/^[1-9]\d*$/.test(v["base-events"]) && count < target.events.length,
+      "choose a checkpoint before the target");
+    // The full target already replayed. Reconstruct only the earlier backup envelope.
+    const events = target.events.slice(0, count);
+    base = { events, tip: events.at(-1).digest };
+    requireCase(hash(encodeBackup(base)) === v["expect-base"], "checkpoint differs from retained backup");
+  } else {
+    base = decodeBackup(pinnedText(v.base,v["expect-base"]));
+  }
   requireCase(base.events.length < target.events.length &&
     target.events[base.events.length - 1].digest === base.tip, "target must strictly extend the base journal");
   // Matching event pointers do not bind every serialization of the digest field.

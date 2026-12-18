@@ -5,7 +5,7 @@ import { makeUpdate, advanceBackup, catchUp } from "./backup-update.mjs";
 import { assemble, checkpoint, scan } from "./recovery-model.mjs";
 
 const help = `Offline recovery from damaged case replicas
-  node scripts/recovery.mjs delta --base OLD_BACKUP --expect-base SHA --target NEW_BACKUP --expect-target SHA --out NEW_DELTA
+  node scripts/recovery.mjs delta (--base OLD_BACKUP | --base-events COUNT) --expect-base SHA --target NEW_BACKUP --expect-target SHA --out NEW_DELTA
   node scripts/recovery.mjs advance --base OLD_BACKUP --expect-base SHA --delta UPDATE --expect-delta SHA --expect-target SHA --out NEW_BACKUP
   node scripts/recovery.mjs catch-up --base OLD_BACKUP --expect-base SHA --expect-target SHA --out NEW_BACKUP UPDATE SHA [UPDATE SHA ...]
   node scripts/recovery.mjs checkpoint --case HEALTHY
@@ -16,10 +16,12 @@ const help = `Offline recovery from damaged case replicas
 function run([command,...args]) {
   if (!command || command === "--help") return help;
   if (command === "delta" || command === "advance") {
-    const fields = ["base","expect-base","expect-target","out",...(command === "delta" ? ["target"] : ["delta","expect-delta"])];
-    const options = Object.fromEntries(fields.map(name => [name,{type:"string"}]));
+    const fields = ["expect-base","expect-target","out",...(command === "delta" ? ["target"] : ["delta","expect-delta"])];
+    const keys = [...fields, "base", ...(command === "delta" ? ["base-events"] : [])];
+    const options = Object.fromEntries(keys.map(name => [name,{type:"string"}]));
     const {values,tokens} = parseArgs({args,options,tokens:true});
-    requireCase(tokens.length === fields.length && fields.every(name => values[name]?.trim()),"provide each update option once");
+    requireCase(tokens.length === fields.length + 1 && fields.every(name => values[name]?.trim()) &&
+      (values.base?.trim() || values["base-events"]?.trim()), "provide each update option once and choose one base");
     return command === "delta" ? makeUpdate(values) : advanceBackup(values);
   }
   if (command === "catch-up") {
