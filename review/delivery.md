@@ -42,6 +42,18 @@ Pack checks the folder again and replays each source immediately before publishi
 
 Verify replays the sealed journals, reconstructs the exact expected archive, and checks both retained fingerprints. It works with the archive and source cases alone, without extracting archive members or opening the outbox. A malformed input, unsafe destination, mismatched plan or failed archive check exits with status 1. A source that cannot qualify returns the blocked result and exits with status 2.
 
+## Check the extracted files as a recipient
+
+With the CLI checkout, the extracted folder and the archive SHA-256 retained separately from the sender, you can check your copy without the original archive, manifest or case journals.
+
+```sh
+node scripts/delivery.mjs received --files extracted --expect-archive "$archive_sha256"
+```
+
+The command recreates the delivery archive in memory and compares its digest. It writes nothing. A match returns `matched` and the file count. A different name, missing file, extra delivery file or changed byte returns `different` and exit 2. Invalid input, including unsupported names or files outside the delivery limits, exits 1. Keep extracted files in one folder without unrelated entries.
+
+The comparison covers the names and exact bytes from this CLI’s deterministic archive. Local file dates and permissions do not affect it. Check with the operator for current release status and any later withdrawal.
+
 ## Recover and inspect independently
 
 Restore each case backup into a new case directory with the audit tip retained at closure. Update the manifest's local case directory names as necessary. With the same outgoing names, sealed cases and bytes, a changed manifest order or a restored case directory reproduces the plan and archive exactly. The original `pack` command also needs a matching outgoing directory. An independent tar reader can list the regular members and hash their contents. For example, run `tar -tf approved.tar` and `sha256sum approved.tar` locally.

@@ -1,14 +1,16 @@
-import { digest, inspect, publish, rebuild, result, sources, verify } from "./delivery-model.mjs";
+import { digest, inspect, publish, rebuild, received, result, sources, verify } from "./delivery-model.mjs";
 import { requireCase } from "./case-model.mjs";
 
 const usage = `node scripts/delivery.mjs check --manifest M --cases CASES --files OUTBOX
 node scripts/delivery.mjs pack --manifest M --cases CASES --files OUTBOX --expect-plan ID --out NEW.tar
 node scripts/delivery.mjs rebuild --manifest M --cases CASES --expect-plan ID --expect-archive SHA256 --out NEW.tar
+node scripts/delivery.mjs received --files EXTRACTED --expect-archive SHA256
 node scripts/delivery.mjs verify --manifest M --cases CASES --archive FILE --expect-plan ID --expect-archive SHA256`;
 const commands = {
   check:["manifest","cases","files"],
   pack:["manifest","cases","files","expect-plan","out"],
   rebuild:["manifest","cases","expect-plan","expect-archive","out"],
+  received:["files","expect-archive"],
   verify:["manifest","cases","archive","expect-plan","expect-archive"]
 };
 
@@ -26,6 +28,12 @@ function run([verb, ...args]) {
   requireCase(keys.every((k) => opts.has(k)), "missing required option (use --help)");
   for (const key of ["expect-plan","expect-archive"]) {
     if (opts.has(key)) requireCase(digest(opts.get(key)), "invalid retained digest");
+  }
+  if (verb === "received") {
+    const comparison = received(opts.get("files"), opts.get("expect-archive"));
+    console.log(JSON.stringify(comparison));
+    if (comparison.status === "different") process.exitCode = 2;
+    return;
   }
   const members = sources(opts.get("manifest"), opts.get("cases"));
   const check = opts.has("files") ? inspect(members, opts.get("files")) : result(members, 0);

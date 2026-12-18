@@ -124,6 +124,32 @@ function ordered(members) {
   return members.slice().sort((a,b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
 
+// A recipient has the extracted files and the original digest, without the private case store.
+export function received(folder, archiveId) {
+  const root = directory(folder);
+  const before = stat(root);
+  const members = [];
+  const names = new Set();
+  let size = 0;
+  const entries = opendirSync(root);
+  try {
+    for (let entry; (entry = entries.readSync()) !== null;) {
+      const name = entry.name;
+      requireCase(members.length < 32 && portable(name) && !names.has(name.toLowerCase()),
+        "expected up to 32 distinct delivery filenames");
+      names.add(name.toLowerCase());
+      const path = join(root, name);
+      const file = readFile(path, maxTotal - size);
+      size += file.bytes.length;
+      members.push({ name, path, ...file });
+    }
+  } finally { entries.closeSync(); }
+  requireCase(same(before, stat(root)) && members.every((m) => same(m.before, stat(m.path))),
+    "received files changed during comparison");
+  const matched = members.length > 0 && hash(deliveryArchive(ordered(members))) === archiveId;
+  return { status: matched ? "matched" : "different", files: members.length };
+}
+
 export function result(members, extra) {
   const ready = !extra && members.every((m) => m.status === "matched");
   const slots = members.map(({slot,status}) => ({slot,status}));
