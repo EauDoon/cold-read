@@ -111,10 +111,12 @@ function findingReplyTemplate(packet) {
   must(format === "cold-read.finding-request/1" && typeof requestId === "string" && digest.test(requestId),
     "use the finding request from the operator");
   must(isText(artifact) && hash(artifact) === artifactId, "draft differs from the finding request");
+  must(Buffer.byteLength(artifact) <= inputLimit, "finding draft exceeds 5 MiB");
   must(lenses.includes(lens) && (round === 1 || (round === 2 && lens !== "all")), "invalid finding lens or round");
   if (lens === "brief") {
     record(criterion, "brief criterion", ["id"]);
     must(criterion.id === "brief" && isText(request), "brief finding needs the original request");
+    must(Buffer.byteLength(request) <= inputLimit, "finding brief exceeds 5 MiB");
   } else {
     record(criterion, "finding criterion", ["id", "rule", "numeric"]);
     must(request === undefined && typeof criterion.id === "string" && id.test(criterion.id) &&
@@ -344,12 +346,18 @@ export function ledger(report) {
   return summary;
 }
 
-function readText(path) {
+const inputLimit = 5 * 1024 * 1024;
+// A finding packet combines a draft with a brief or selected rubric rules.
+// JSON escaping can expand each source byte to six, plus the envelope and IDs.
+const packetLimit = 2 * 6 * inputLimit + 8192;
+
+function readText(path, limit = inputLimit) {
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK);
-  const limit = 5 * 1024 * 1024;
   try {
     const stat = fstatSync(fd);
-    must(stat.isFile() && stat.size <= limit, "each input must be a regular file no larger than 5 MiB");
+    must(stat.isFile() && stat.size <= limit, limit === packetLimit
+      ? "expected a regular file within the finding packet size limit"
+      : "each input must be a regular file no larger than 5 MiB");
     const data = Buffer.alloc(stat.size + 1);
     let offset = 0;
     while (offset < data.length) {
@@ -411,7 +419,12 @@ export function cli(argv) {
   if (command === "freeze") return { output: freeze(readJson(required("rubric"))), exit: 0 };
   if (command === "finding-reply-template" || command === "check-finding-reply") {
     const expected = values["expect-request"];
-    const packet = selectFinding(readJson(required("file")), expected);
+    const input = parseInputJson(readText(required("file"), packetLimit));
+    const packet = selectFinding(input, expected);
+    const rules = input?.format === "cold-read.finding-set/1"
+      ? input.requests.map((row) => row.criterion.rule) : [packet?.criterion?.rule];
+    must(rules.reduce((total, rule) => total + (typeof rule === "string" ? Buffer.byteLength(rule) : 0), 0)
+      <= inputLimit, "finding rules exceed 5 MiB");
     if (expected !== undefined) {
       must(digest.test(expected), "--expect-request needs one lowercase SHA-256 digest");
       must(packet?.requestId === expected, "finding packet differs from the expected request ID");

@@ -263,6 +263,8 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
    )
    ```
 
+   Both reader commands accept a generated packet larger than 5 MiB when it combines valid inputs or contains JSON escapes. The 5 MiB limit still applies separately to the draft, original brief, rubric and reply. Keep the complete packet from the operator.
+
    The command checks the draft against the packet fingerprint and copies the request ID and criterion ID into a blank reply. Only the operator's journal can confirm the request is still current. Keep both IDs, fill in the assigned reader label, status and note, and add a quote for a failure. Return only the completed reply. For a draft containing the quoted total, a reader might return the following finding.
 
    ```json
