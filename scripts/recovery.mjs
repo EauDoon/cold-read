@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { requireCase } from "./case-model.mjs";
-import { makeUpdate, advanceBackup, catchUp } from "./backup-update.mjs";
+import { makeUpdate, advanceBackup, catchUp, planUpdates } from "./backup-update.mjs";
 import { assemble, checkpoint, scan } from "./recovery-model.mjs";
 
 const help = `Offline recovery from damaged case replicas
   node scripts/recovery.mjs delta (--base OLD_BACKUP | --base-events COUNT) --expect-base SHA --target NEW_BACKUP --expect-target SHA --out NEW_DELTA
   node scripts/recovery.mjs advance --base OLD_BACKUP --expect-base SHA --delta UPDATE --expect-delta SHA --expect-target SHA --out NEW_BACKUP
   node scripts/recovery.mjs catch-up --base OLD_BACKUP --expect-base SHA --expect-target SHA --out NEW_BACKUP UPDATE SHA [UPDATE SHA ...]
+  node scripts/recovery.mjs plan-updates --base OLD_BACKUP --expect-base SHA --expect-target SHA UPDATE SHA [UPDATE SHA ...]
   node scripts/recovery.mjs checkpoint --case HEALTHY
   node scripts/recovery.mjs scan --replica A --replica B --genesis SHA --tip SHA --events COUNT
   node scripts/recovery.mjs assemble --replica A --replica B --genesis SHA --tip SHA --events COUNT --expect-plan SHA --out NEW_BACKUP [--expect-backup SHA]
@@ -24,12 +25,18 @@ function run([command,...args]) {
       (values.base?.trim() || values["base-events"]?.trim()), "provide each update option once and choose one base");
     return command === "delta" ? makeUpdate(values) : advanceBackup(values);
   }
-  if (command === "catch-up") {
-    const fields = ["base","expect-base","expect-target","out"];
+  if (command === "catch-up" || command === "plan-updates") {
+    const fields = ["base","expect-base","expect-target"];
+    if (command === "catch-up") fields.push("out");
     const options = Object.fromEntries(fields.map(name => [name,{type:"string"}]));
     const {values,positionals,tokens} = parseArgs({args,options,tokens:true,allowPositionals:true});
     requireCase(fields.every(name => values[name]?.trim() && tokens.filter(t => t.name === name).length === 1),
-      "provide the base, target and destination once");
+      "provide each required option once (see --help)");
+    if (command === "plan-updates") {
+      const plan = planUpdates(values,positionals);
+      if (plan.status !== "ready") process.exitCode = 2;
+      return plan;
+    }
     return catchUp(values,positionals);
   }
   if (command === "checkpoint") {
