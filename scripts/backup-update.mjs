@@ -69,7 +69,7 @@ export function advanceBackup(v) {
   return {backupId:delta.targetId,tip:restored.tip,events:restored.events.length,eventsAdded:delta.events.length};
 }
 
-export function catchUp(v, pairs) {
+function replayUpdates(v, pairs) {
   requireCase(pairs.length >= 2 && pairs.length <= 32 && pairs.length % 2 === 0 && isDigest(v["expect-target"]),
     "provide one to sixteen update files with their retained SHA-256 values and a target");
   const updates = new Map();
@@ -79,21 +79,38 @@ export function catchUp(v, pairs) {
     remaining -= Buffer.byteLength(text);
     const delta = parseUpdate(text);
     requireCase(!updates.has(delta.baseId), "duplicate update or competing continuations");
-    updates.set(delta.baseId,{delta,pin:pairs[i+1]});
+    updates.set(delta.baseId,{delta,pin:pairs[i+1],position:i/2+1});
   }
   let current = v["expect-base"];
   let snapshot = decodeBackup(pinnedText(v.base,current));
   const initial = snapshot.events.length;
   const applied = [];
-  while (updates.size) {
-    requireCase(current !== v["expect-target"], "additional updates exist beyond the selected target or outside its route");
+  while (current !== v["expect-target"] && updates.has(current)) {
     const entry = updates.get(current);
-    requireCase(entry, "missing update or unrelated history");
     updates.delete(current);
     snapshot = applyUpdate(snapshot,entry.delta);
     current = entry.delta.targetId;
     applied.push(entry.pin);
   }
+  return {current,snapshot,initial,applied,updates};
+}
+
+export function planUpdates(v, pairs) {
+  const {current,snapshot,applied,updates} = replayUpdates(v,pairs);
+  const targetId = v["expect-target"];
+  // Pending endpoints come from the supplied files. Only the contiguous prefix has replayed.
+  const pending = [...updates.values()].map(({position,delta}) =>
+    ({position,baseId:delta.baseId,targetId:delta.targetId}));
+  const status = current !== targetId ? "incomplete" : pending.length ? "extra" : "ready";
+  return {status,targetId,verifiedThrough:{backupId:current,tip:snapshot.tip,events:snapshot.events.length},
+    applied,pending};
+}
+
+export function catchUp(v, pairs) {
+  const {current,snapshot,initial,applied,updates} = replayUpdates(v,pairs);
+  requireCase(!updates.size || current !== v["expect-target"],
+    "additional updates exist beyond the selected target or outside its route");
+  requireCase(!updates.size, "missing update or unrelated history");
   requireCase(current === v["expect-target"], "complete route does not reach the accepted target");
   writeNew(recoveryOutput(v.out),encodeBackup(snapshot));
   return {backupId:current,tip:snapshot.tip,events:snapshot.events.length,
