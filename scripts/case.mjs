@@ -6,6 +6,10 @@ import { parseInputJson } from "./review.mjs";
 import { append, applyWithdrawal, backup, loadCase, openCase, readBytes, readText, restore, writeNew } from "./case-store.mjs";
 import { answeredFindings, checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hasNumericBrief, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
 
+// Reserve space for the correction form, case binding and pretty printing.
+const recordLimit = 5 * 1024 * 1024;
+const correctionLimit = recordLimit + 4096;
+
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "recover-draft": ["round", "out"],
@@ -83,7 +87,7 @@ function run([command, ...args]) {
   if (expected !== undefined) requireCase(/^[a-f0-9]{64}$/.test(expected), "invalid expected tip");
   const expectedRequest = values["expect-request"];
   if (expectedRequest !== undefined) requireCase(/^[a-f0-9]{64}$/.test(expectedRequest), "invalid expected request ID");
-  const jsonFile = (k) => parseInputJson(readText(required(k)));
+  const jsonFile = (k, limit) => parseInputJson(readText(required(k), limit));
   if (command === "init") {
     const data = { rubric: jsonFile("rubric") };
     if (values.request !== undefined) data.request = readText(required("request"));
@@ -317,10 +321,14 @@ function run([command, ...args]) {
     }
     case "correct-preview":
     case "correct": {
-      const change = jsonFile("file");
+      const change = jsonFile("file", correctionLimit);
       const v = current(state);
       requireCase(!state.closure, "case is closed");
-      if (change?.target === "receipt" || change?.target === "evidence") checkBinding(change.replacement, change.target);
+      if (change?.target === "receipt" || change?.target === "evidence") {
+        checkBinding(change.replacement, change.target);
+        requireCase(change.replacement && Buffer.byteLength(JSON.stringify(change.replacement)) <= recordLimit,
+          "provide a replacement record no larger than 5 MiB");
+      }
       const latest = v.corrections?.at(-1);
       let wouldRecord = true;
       if (latest) {

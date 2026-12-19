@@ -3,6 +3,7 @@ import { closeSync, constants, fsyncSync, fstatSync, linkSync, lstatSync, mkdtem
 import { basename, dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { checkRevisionWrite, hash, requireCase, transition } from "./case-model.mjs";
+import { parseInputJson } from "./review.mjs";
 
 const format = "cold-read.case/1";
 const MiB = 1024 * 1024;
@@ -166,7 +167,7 @@ export function backup(dir, snapshot, file) {
 }
 
 export function decodeBackup(text, expected) {
-  const bundle = JSON.parse(text);
+  const bundle = parseInputJson(text);
   requireCase(bundle?.format === format && Array.isArray(bundle.events) && bundle.events.length > 0 &&
     bundle.events.length <= maxEvents + 1, "invalid case backup");
   const snapshot = replayJournal(bundle.events);

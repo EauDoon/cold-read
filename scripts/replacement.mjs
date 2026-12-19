@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { current, effectiveDecision, equal, hash, occursOnce, readerRef, requireCase, validateReplacement } from "./case-model.mjs";
+import { parseInputJson } from "./review.mjs";
 import { loadCase, openCase, readText } from "./case-store.mjs";
 import { heldEvidenceRef } from "./adjudication-evidence.mjs";
 import { fingerprint, isDigest } from "./reconciliation.mjs";
@@ -46,11 +47,14 @@ function run([command, ...args]) {
   requireCase(["start","verify"].includes(command), "unknown command (see --help)");
   const required = ["prior","prior-tip","case","evidence", ...(command === "start" ? ["plan"] : ["case-tip"])];
   const keys = [...required, ...(command === "verify" ? ["expect-proof"] : [])];
-  const { values:v } = parseArgs({args,options:Object.fromEntries(keys.map((key) => [key,{type:"string"}]))});
+  const { values:v, tokens } = parseArgs({args, tokens:true, options:Object.fromEntries(keys.map((key) => [key,{type:"string"}]))});
+  for (const key of keys) {
+    requireCase(tokens.filter((t) => t.name === key).length <= 1, "provide --" + key + " only once");
+  }
   requireCase(required.every((key) => v[key]?.trim()), "missing required option (see --help)");
   const prior = pinned(v.prior,v["prior-tip"]);
   if (command === "start") {
-    const input = JSON.parse(readText(physical(v.plan), 65536));
+    const input = parseInputJson(readText(physical(v.plan), 65536));
     requireCase(input && equal(Object.keys(input),["changes"]), "plan must contain only changes");
     const replacement = basis(prior,input.changes,v.evidence);
     const dir = resolve(v.case);
