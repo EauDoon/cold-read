@@ -10,6 +10,8 @@ Before drafting, write three to six checks a reader can pass or fail, mark numer
 node scripts/review.mjs freeze --rubric review/rubric.json > frozen.json
 ```
 
+Keep the output of `freeze` intact. The source rubric can be up to 5 MiB. Commands that read `--frozen` allow an extra 4 KiB for the fingerprint, defaults and formatting. The combined rule text still has a 5 MiB limit.
+
 Once the artifact exists, route one packet at a time to a fresh reader. For a non-brief lens, the only payload fields are artifact, lens, and rubric. For the brief lens, provide `--lens brief --request request.txt`; that packet contains the exact request and artifact and no rubric or author notes. Never give any reader the coordinator's previous findings. LITE routes a single `all` lens.
 
 ```bash
