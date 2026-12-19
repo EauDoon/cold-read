@@ -415,6 +415,15 @@ export function transition(state, kind, data, eventId, previous) {
     handoff(state, data.lens);
     requireCase(!v.dispatched.includes(data.lens), "lens already dispatched");
     v.dispatched.push(data.lens);
+  } else if (kind === "evidence-set") {
+    fields(data, ["evidence"]);
+    requireCase(Array.isArray(data.evidence) && data.evidence.length >= 2 &&
+      data.evidence.length <= state.frozen.rubric.criteria.filter((c) => c.numeric).length, "invalid calculation count");
+    for (const item of data.evidence) {
+      // This event format has always required fresh runs, including during replay.
+      checkRevisionWrite(state, "evidence", item);
+      transition(state, "evidence", item);
+    }
   } else if (kind === "receipt-set") {
     fields(data, ["receipts"]);
     requireCase(Array.isArray(data.receipts) && data.receipts.length >= 2 &&

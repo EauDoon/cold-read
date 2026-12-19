@@ -11,6 +11,7 @@ const commands = {
   "recover-draft": ["round", "out"],
   "recover-input": ["input", "out"],
   "receipt-set": ["receipt"],
+  "evidence-set": ["evidence"],
   "correct-preview": ["file", "bind-case"],
   "correct-template": ["lens", "criterion"],
   "evidence-template": ["criterion"],
@@ -32,6 +33,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   template --case DIR --lens LENS [--bind-case]
   evidence-template --case DIR --criterion ID
   receipt-set --case DIR --receipt FILE --receipt FILE [...] (record bound receipts together)
+  evidence-set --case DIR --evidence FILE --evidence FILE [...] (record bound calculations together)
   correct-template --case DIR (--lens LENS | --criterion ID) (private active record)
   correct-preview --case DIR --file FILE [--bind-case] (simulate a correction without saving)
   receipt|evidence|correct --case DIR --file FILE [--bind-case] (require a case version ID)
@@ -57,18 +59,18 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   upgrade --case DIR (for an affected open 2.0 round)
   backup --case DIR --file NEW
   restore --case NEW --file BACKUP [--expect-tip DIGEST]
-Only receipt-set accepts repeated --receipt. Supply each other option only once. All existing-case operations accept --expect-tip DIGEST. Save the audit tip separately.
+Repeat --receipt for receipt-set or --evidence for evidence-set. Supply each other option only once. All existing-case operations accept --expect-tip DIGEST. Save the audit tip separately.
 Private outputs: handoff contains the draft, inspect contains all original round evidence.`;
 
 function run([command, ...args]) {
   if (!command || command === "--help") return usage;
   requireCase(Object.hasOwn(commands, command), "unknown command; see --help");
   const keys = ["case", ...commands[command], ...(command === "init" ? [] : ["expect-tip"])];
-  const options = Object.fromEntries(keys.map((k) => [k, { type: ["bind-case", "pin-reply"].includes(k) ? "boolean" : "string", multiple: k === "receipt" }]));
+  const options = Object.fromEntries(keys.map((k) => [k, { type: ["bind-case", "pin-reply"].includes(k) ? "boolean" : "string", multiple: k === "receipt" || k === "evidence" }]));
   const { values, tokens } = parseArgs({ args, options, tokens: true });
   const seen = new Set();
   for (const token of tokens) {
-    if (token.kind !== "option" || token.name === "receipt") continue;
+    if (token.kind !== "option" || options[token.name].multiple) continue;
     requireCase(!seen.has(token.name), "provide --" + token.name + " only once");
     seen.add(token.name);
   }
@@ -357,27 +359,34 @@ function run([command, ...args]) {
       return { criterion, artifactId: v.artifactId, caseVersionId: versionId(), executionId: "",
         inputs: "", method: "", result: "", matchesArtifact: null, note: "" };
     }
-    case "receipt-set": {
-      const files = values.receipt ?? [];
-      requireCase(files.length >= 2 && files.length <= state.frozen.rubric.lenses.length,
-        "supply at least two receipts and at most one per routed lens");
+    case "receipt-set":
+    case "evidence-set": {
+      const receipt = command === "receipt-set";
+      const kind = receipt ? "receipt" : "evidence";
+      const files = values[kind] ?? [];
+      const limit = receipt ? state.frozen.rubric.lenses.length : state.frozen.rubric.criteria.filter((c) => c.numeric).length;
+      requireCase(files.length >= 2 && files.length <= limit, receipt ?
+        "supply at least two receipts and at most one per routed lens" :
+        "supply at least two calculations and at most one per numeric criterion");
       const v = current(state);
-      const lenses = new Set();
+      const keys = new Set();
       const incoming = files.map((path, index) => {
         try {
           const item = parseInputJson(readText(path));
-          checkBinding(item, "receipt", true);
-          requireCase(!lenses.has(item.lens), "repeated receipt lens");
-          lenses.add(item.lens);
+          checkBinding(item, kind, true);
+          const key = receipt ? item.lens : item.criterion;
+          requireCase(!keys.has(key), receipt ? "repeated receipt lens" : "repeated calculation criterion");
+          keys.add(key);
           return item;
         } catch (error) {
-          throw new Error("--receipt " + (index + 1) + ": " + (error instanceof SyntaxError ? "invalid JSON" : error.message));
+          throw new Error("--" + kind + " " + (index + 1) + ": " + (error instanceof SyntaxError ? "invalid JSON" : error.message));
         }
       });
       // Preserve single-file retry semantics when a subset has already arrived.
-      const fresh = incoming.filter((item) => !v.receipts.some((previous) => equal(previous, item)));
-      if (fresh.length === 1) save("receipt", fresh[0]);
-      if (fresh.length > 1) save("receipt-set", { receipts: fresh });
+      const existing = receipt ? v.receipts : v.evidence;
+      const fresh = incoming.filter((item) => !existing.some((previous) => equal(previous, item)));
+      if (fresh.length === 1) save(kind, fresh[0]);
+      if (fresh.length > 1) save(command, receipt ? { receipts: fresh } : { evidence: fresh });
       break;
     }
     case "receipt":
