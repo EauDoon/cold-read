@@ -96,6 +96,41 @@ test("assess errors identify receipt positions in file and array order", (t) => 
   refused(files, /receipt 3: invalid JSON input/);
 });
 
+test("blind intake checks every receipt and lists missing lenses without a verdict", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "review-intake-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  save("frozen", frozen);
+  writeFileSync(join(dir, "draft"), artifact);
+  writeFileSync(join(dir, "request"), request);
+  const check = (...args) => spawnSync(process.execPath, [cli, "check-receipts", "--frozen", "frozen",
+    "--artifact", "draft", "--request", "request", "--round", "1", ...args], { cwd: dir, encoding: "utf8" });
+  const [first, second, last] = successful();
+  first.findings[0] = { criterion: "price", status: "FAIL", quote: "300", note: "Private concern" };
+  save("first", first);
+  assert.deepEqual(JSON.parse(check().stdout), { complete: false, received: [], missing: ["brief", "consistency", "evidence"] });
+  assert.deepEqual(JSON.parse(check("--receipt", "first").stdout),
+    { complete: false, received: ["evidence"], missing: ["brief", "consistency"] });
+  save("all", [last, first, second]);
+  const complete = check("--receipts", "all");
+  assert.equal(complete.status, 0);
+  assert.deepEqual(JSON.parse(complete.stdout), { complete: true, received: ["brief", "consistency", "evidence"], missing: [] });
+  assert.equal(run({ receipts: [first, second, last] }).verdict, "BLOCKED");
+  save("invalid", [first, { ...second, reader: first.reader.toLowerCase() }, { ...last, briefId: "0".repeat(64) }]);
+  const invalid = check("--receipts", "invalid");
+  assert.match(invalid.stderr, /receipt 2: .*fresh reader.*receipt 1.*\nreceipt 3: .*briefId/);
+  save("stale", { ...second, artifactId: "0".repeat(64) });
+  writeFileSync(join(dir, "malformed"), "Private unfinished receipt");
+  const files = check("--receipt", "stale", "--receipt", "malformed", "--receipt", "absent");
+  assert.match(files.stderr, /receipt 1: .*artifactId\nreceipt 2: invalid JSON input\nreceipt 3: cannot read/);
+  for (const bad of [invalid, files, check("--expect-inputs", "0".repeat(64)), check("--receipt", "first", "--receipts", "all")]) {
+    assert.equal(bad.status, 1);
+    assert.equal(bad.stdout, "");
+    assert.doesNotMatch(bad.stderr, /Private|Reader[123]|300|BLOCKED/);
+  }
+});
+
 test("numeric-template prepares a pinned evidence array without making operator decisions", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "review-numbers-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

@@ -58,6 +58,21 @@ node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 
 
 Pass the same `--request` and `--expect-brief` pair when preparing the brief receipt template and when assessing the review. A missing or changed request exits 1 before output. Other lenses receive only their usual packet. A revised draft needs a fresh draft pin while the original request keeps its brief pin across rounds.
 
+## Check incoming receipts
+
+To see which readers still owe a response without opening their findings, check the files received so far. Include the original request when the brief lens is routed, even if that receipt is missing.
+
+```bash
+node scripts/review.mjs check-receipts --frozen frozen.json --artifact draft.md --round 1 \
+  --request request.txt --receipt evidence.json --receipt brief.json
+```
+
+The output lists `received` and `missing` lenses. With the example rubric, only consistency is missing. Omit the receipt options to see the starting list or use `--receipts receipts.json` for an array. Supply at most as many receipts as routed lenses. Each run checks only the current inputs and saves nothing.
+
+Exit 0 means the supplied receipts are valid. Even with `complete` true, a reader could have reported a failure. Run `assess` with the full evidence to get a verdict. The check shows no verdict, reader IDs, notes or quotes. It accepts the same draft and brief pins as assessment. For round two, supply `--round 2 --prior report.json` and the revised draft.
+
+After checking the shared inputs, the command reports the first error for each invalid receipt by position and exits 1 without a progress report. Fix the affected files and check the set again. A malformed array file must be repaired before its entries can be checked.
+
 ## Close and record
 
 To prepare the operator's calculation file, use the draft and frozen rubric from handoff. Choose a new output filename for each revision. Omit `--expect-inputs` if you did not retain a draft pin.
