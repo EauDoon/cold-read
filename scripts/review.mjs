@@ -147,6 +147,18 @@ function receipt(item, expected, artifact, numericIds) {
   return item;
 }
 
+// Called only after validation, when each lens and criterion occurs at most once.
+function receiptPin(report, receipts) {
+  const { rubricId, artifactId, briefId, round, received } = report;
+  const rows = received.map((lens) => {
+    const { reader, findings } = receipts.find((item) => item.lens === lens);
+    const checks = findings.map(({ criterion, status, quote, note }) => [criterion, status, quote, note]);
+    checks.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    return [lens, reader, checks];
+  });
+  return hash(json(["cold-read.receipts/v1", rubricId, artifactId, briefId, round, rows]));
+}
+
 function checkFindings(reader, findings, assigned, artifact, numericIds) {
   must(typeof reader === "string" && id.test(reader), "receipt needs an opaque reader ID");
   must(Array.isArray(findings) && findings.length === assigned.length, "receipt needs one finding per assigned criterion");
@@ -400,6 +412,7 @@ const usage = `Usage:
   node scripts/review.mjs check-receipts --frozen frozen.json --artifact draft.md --round 1 --receipt evidence.json
   node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
   check-receipts and assess accept separate --receipt files or one --receipts array.
+  check-receipts --pin-receipts returns a receiptsId. Use --expect-receipts ID on check-receipts or assess.
 Options: packet/template/numeric-template/check-receipts/assess accept --expect-inputs INPUTS_ID from pin-inputs.
   For a routed brief, pass --request request.txt --expect-brief BRIEF_ID from pin-brief.
   --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
@@ -416,12 +429,12 @@ export function cli(argv) {
     "numeric-template": ["frozen", "artifact", "expect-inputs"],
     packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
     template: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
-    "check-receipts": ["frozen", "artifact", "round", "receipts", "receipt", "prior", "request", "expect-inputs", "expect-brief"],
-    assess: ["frozen", "artifact", "round", "receipts", "receipt", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs", "expect-brief"],
+    "check-receipts": ["frozen", "artifact", "round", "receipts", "receipt", "prior", "request", "expect-inputs", "expect-brief", "pin-receipts", "expect-receipts"],
+    assess: ["frozen", "artifact", "round", "receipts", "receipt", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs", "expect-brief", "expect-receipts"],
   };
   must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
   const options = Object.fromEntries(commandOptions[command].map((key) => [key, {
-    type: ["ledger", "require-clean"].includes(key) ? "boolean" : "string", multiple: key === "receipt",
+    type: ["ledger", "require-clean", "pin-receipts"].includes(key) ? "boolean" : "string", multiple: key === "receipt",
   }]));
   const { values, tokens } = parseArgs({ args, options, tokens: true });
   const seen = new Set();
@@ -508,9 +521,16 @@ export function cli(argv) {
     numericEvidence: values["numeric-evidence"] ? readJson(values["numeric-evidence"]) : undefined,
     prior: values.prior ? readJson(values.prior, priorLimit) : undefined,
   }, [], { receiptIssues });
+  const expectedReceipts = values["expect-receipts"];
+  const receiptsId = values["pin-receipts"] || expectedReceipts !== undefined ? receiptPin(report, receipts) : undefined;
+  if (expectedReceipts !== undefined) {
+    must(digest.test(expectedReceipts), "--expect-receipts needs one lowercase SHA-256 digest");
+    must(receiptsId === expectedReceipts, "receipts differ from the checked set");
+  }
   if (receiptIssues) {
     const missing = report.required.filter((lens) => !report.received.includes(lens));
-    return { output: { complete: !missing.length, received: report.received, missing }, exit: 0 };
+    return { output: { complete: !missing.length, received: report.received, missing,
+      ...(values["pin-receipts"] ? { receiptsId } : {}) }, exit: 0 };
   }
   return { output: values.ledger ? ledger(report) : report, exit: report.verdict === "BLOCKED" || (values["require-clean"] && report.verdict !== "CLEAN") ? 2 : 0 };
 }
