@@ -73,6 +73,21 @@ Exit 0 means the supplied receipts are valid. Even with `complete` true, a reade
 
 After checking the shared inputs, the command reports the first error for each invalid receipt by position and exits 1 without a progress report. Fix the affected files and check the set again. A malformed array file must be repaired before its entries can be checked.
 
+### Keep the checked receipts through assessment
+
+If another operator will assess the review, add `--pin-receipts` to the blind check. Keep the returned `receiptsId` privately and give it to the operator separately. For a complete receipt array, the handoff looks like this.
+
+```sh
+node scripts/review.mjs check-receipts --frozen frozen.json --artifact draft.md --round 1 \
+  --request request.txt --receipts receipts.json --pin-receipts
+node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 \
+  --request request.txt --receipts receipts.json --expect-receipts "$RECEIPTS_ID" --numeric-evidence numeric.json
+```
+
+The ID covers the rubric, draft, brief if routed, round, reader labels and findings. It also works with separate receipt files. Reordering files, findings or JSON fields keeps the ID. A changed note, corrected reading, missing file or additional receipt stops `assess` or `check-receipts` with exit 1 and no report. Check the revised set and retain a new ID after confirming a change.
+
+The ID can describe an incomplete set. Check `complete` separately. Keep the prior report and operator calculations separately too, since the receipt ID covers neither.
+
 ## Close and record
 
 To prepare the operator's calculation file, use the draft and frozen rubric from handoff. Choose a new output filename for each revision. Omit `--expect-inputs` if you did not retain a draft pin.
