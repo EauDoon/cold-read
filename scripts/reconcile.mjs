@@ -3,6 +3,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { equal, requireCase } from "./case-model.mjs";
+import { parseInputJson } from "./review.mjs";
 import { loadCase, readText, writeNew } from "./case-store.mjs";
 import { checkEvidence, evidenceRequest } from "./adjudication-evidence.mjs";
 import { followupStatement, historicalChallenge, signedResponse, statementId } from "./challenge-followup.mjs";
@@ -39,7 +40,7 @@ const help = `Offline case reconciliation, Node 18+, POSIX
   followup-verify: same source and evidence flags, plus --public-key PEM --key-id SHA --response FILE --response-id SHA.
 Keep the two tips and exported ID independently. Comparison artifacts contain fingerprints and structured outcomes.`;
 
-function readJSON(path) { return JSON.parse(readText(path)); }
+function readJSON(path) { return parseInputJson(readText(path)); }
 
 function writeOutput(path, value) {
   const directory = realpathSync(dirname(path));
@@ -99,8 +100,12 @@ function followup(command, values, record) {
 function run([command, ...args]) {
   if (!command || command === "--help") return help;
   requireCase(Object.hasOwn(commands, command), "unknown command; see --help");
-  const { values } = parseArgs({ args, options: Object.fromEntries(commands[command].map((k) => [k, { type: "string" }])) });
-  for (const key of commands[command]) requireCase(values[key]?.trim(), "missing --" + key);
+  const options = Object.fromEntries(commands[command].map((k) => [k, { type: "string" }]));
+  const { values, tokens } = parseArgs({ args, options, tokens: true });
+  for (const key of commands[command]) {
+    requireCase(values[key]?.trim(), "missing --" + key);
+    requireCase(tokens.filter((t) => t.name === key).length === 1, "provide --" + key + " only once");
+  }
   const expected = values["expect-id"];
   if (expected !== undefined) requireCase(isDigest(expected), "invalid expected ID");
   if (command === "worksheet") return worksheet(readJSON(values.packet), expected);

@@ -127,6 +127,8 @@ node scripts/case.mjs correct-template --case "$case_dir" --lens consistency > "
 node scripts/case.mjs correct-template --case "$case_dir" --criterion sum > "$work/sum-edit.json"
 ```
 
+A correction file can be up to 5 MiB plus 4 KiB for the form fields and formatting. The replacement record still has a 5 MiB limit when saved as compact JSON without the case version ID. If an editor adds too much indentation, save the form as compact JSON.
+
 The form contains the current record, its `previousId` and the draft’s `caseVersionId`. Fill in `operator` and `reason`, edit the fields that need correcting inside `replacement`, and keep the IDs unchanged. Submit that file using `correct --bind-case` as shown below. If another correction superseded it, generate a fresh form and compare the active record with your source before retrying.
 
 Before recording an edit, check its effect on the verdict, finalized assessment and pending reader requests.

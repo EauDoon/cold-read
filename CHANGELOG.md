@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Operators can preview and file a correction for a receipt or calculation at the 5 MiB limit. The [correction form](review/cases.md#correct-an-accepted-record) has a separate allowance for metadata and formatting.
+
+Delivery manifests, replacement plans, reconciliation JSON and restored case backups now accept a leading UTF-8 byte-order mark. Draft and request bytes stay unchanged.
+
+Reconciliation and replacement commands reject repeated options before selecting a case or writing a file. Assessment rejects empty filenames for numeric evidence and prior reports.
+
 A recipient can [check an extracted delivery folder](review/delivery.md#check-the-extracted-files-as-a-recipient) with the original archive digest and no operator journals.
 
 Operators can [prepare a correction](review/cases.md#correct-an-accepted-record) from one active receipt or calculation with the current record and case version IDs filled in.
