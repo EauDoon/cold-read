@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { assemble, scan } from "../scripts/recovery-model.mjs";
+import { extendJournal, replayJournal } from "../scripts/case-store.mjs";
 import { cli, fixture } from "./support/delivery-case.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -119,6 +120,19 @@ test("advance an earlier backup across a terminal withdrawal using only later ev
   assert.equal(f.check(2).slots[0].status,"source-withdrawn");
   assert.equal(receiptHash(base),baseId);
   function receiptHash(file) { return sha(readFileSync(file)); }
+});
+
+test("incremental replay keeps the same state and limits at every checkpoint", () => {
+  const [first, ...updates] = retained.events;
+  const snapshot = replayJournal([first]);
+  const opened = snapshot.state;
+  for (const event of updates) {
+    extendJournal(snapshot, [event]);
+    assert.equal(snapshot.state, opened);
+    assert.deepEqual(snapshot, replayJournal(retained.events.slice(0,event.seq)));
+  }
+  const prefix = replayJournal(retained.events.slice(0,3));
+  assert.throws(() => extendJournal(prefix, [retained.events[4]]), /journal chain mismatch/);
 });
 
 test("catch up unordered updates, verify intermediate checkpoints and retain a visible withdrawal", t => {

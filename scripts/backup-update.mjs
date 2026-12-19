@@ -1,5 +1,5 @@
 import { hash, requireCase } from "./case-model.mjs";
-import { decodeBackup, encodeBackup, readBytes, recoveryLimits, replayJournal, writeNew } from "./case-store.mjs";
+import { decodeBackup, encodeBackup, extendJournal, readBytes, recoveryLimits, writeNew } from "./case-store.mjs";
 import { recoveryOutput } from "./recovery-model.mjs";
 import { isDigest } from "./reconciliation.mjs";
 
@@ -53,7 +53,9 @@ function parseUpdate(text) {
 function applyUpdate(base, delta) {
   requireCase(base.tip === delta.baseTip, "update does not extend the current case tip");
   requireCase(base.events.length + delta.events.length <= recoveryLimits.maxEvents, "combined case exceeds event limit");
-  const restored = replayJournal([...base.events,...delta.events]);
+  // The base has already replayed. Check each new transition once, retaining
+  // the full encoded backup comparison at every intermediate checkpoint.
+  const restored = extendJournal(base,delta.events);
   requireCase(restored.tip === delta.tip && hash(encodeBackup(restored)) === delta.targetId,
     "replayed backup differs from accepted target");
   return restored;
