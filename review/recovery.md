@@ -40,6 +40,21 @@ The sender checks the complete common prefix and exports only events after it. T
 
 ## Catch up across multiple transfers
 
+To find a gap before writing a backup, check the files that arrived and their retained digests.
+
+```sh
+node scripts/recovery.mjs plan-updates --base earlier.backup --expect-base "$EARLIER_SHA" \
+  --expect-target "$FINAL_SHA" last-update.json "$LAST_SHA" first-update.json "$FIRST_SHA"
+```
+
+The command writes no files. `verifiedThrough` identifies the last backup the recipient could reconstruct. `applied` lists update digests in replay order. If the first file you supplied requires a backup through event six and replay reached only event three, use the reported event count and backup ID to request an update from that checkpoint. The sender can use `delta --base-events` above. Confirm the intended continuation with the sender before using it.
+
+* `ready` exits 0. Every supplied update replayed through the target.
+* `incomplete` exits 2. The target is still out of reach. Each `pending` entry gives the file's position in the input pairs, counting from one, and the endpoints it claims. The file digest was checked but its events have yet to replay. A disconnected file could belong to a different history.
+* `extra` exits 2. Replay reached the selected target with files left over. Check for a newer decision, including a withdrawal, before choosing a target.
+
+Invalid inputs, competing continuations and failed replay exit 1 without a plan. When the plan is ready, use the same files and digests with `catch-up`, which repeats the checks.
+
 When several update files arrive between backups, supply their paths and separately retained update digests in any order. Choose the exact intended final backup digest.
 
 ```sh

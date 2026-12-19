@@ -145,6 +145,30 @@ test("catch up unordered updates, verify intermediate checkpoints and retain a v
     return ok ? JSON.parse(p.stdout) : p.stderr;
   }
   const supplied = [last,first,second];
+  function plan(target,updates,status) {
+    const p=spawnSync(process.execPath,[program,"plan-updates","--base",snapshots[0].file,
+      "--expect-base",snapshots[0].pin,"--expect-target",snapshots[target].pin,...updates.flat()],
+      {encoding:"utf8",timeout:20000});
+    assert.equal(p.status,status,p.stderr);
+    if (status === 1) return assert.equal(p.stdout,"");
+    return JSON.parse(p.stdout);
+  }
+  const before = readdirSync(f.root);
+  assert.deepEqual(plan(3,[last,first],2),{
+    status:"incomplete",targetId:snapshots[3].pin,
+    verifiedThrough:{backupId:snapshots[1].pin,tip:retained.events[2].digest,events:3},
+    applied:[first[1]],pending:[{position:1,baseId:snapshots[2].pin,targetId:snapshots[3].pin}]
+  });
+  assert.equal(plan(3,[last],2).verifiedThrough.events,1);
+  assert.deepEqual(plan(3,[second,first],2).pending,[]);
+  assert.equal(plan(2,supplied,2).status,"extra");
+  plan(3,[first,first],1);
+  plan(3,[shortcut,...supplied],1);
+  plan(3,[[last[0],first[1]],first],1);
+  const ready = plan(3,supplied,0);
+  assert.equal(ready.status,"ready");
+  assert.equal(ready.verifiedThrough.backupId,snapshots[3].pin);
+  assert.deepEqual(readdirSync(f.root),before);
   for (const wrong of [[last,first],[first,first],[shortcut,...supplied],[[last[0],first[1]],second,first]]) {
     run(3,wrong,false);
     assert.equal(existsSync(out),false);
@@ -152,6 +176,7 @@ test("catch up unordered updates, verify intermediate checkpoints and retain a v
   run(2,supplied,false); // The extra transfer carries the terminal withdrawal.
   assert.equal(existsSync(out),false);
   const receipt=run(3,supplied,true);
+  assert.deepEqual(ready.applied,receipt.applied);
   assert.deepEqual(receipt.applied,[first[1],second[1],last[1]]);
   assert.equal(receipt.eventsAdded,6);
   assert.deepEqual(readFileSync(out),readFileSync(snapshots[3].file));
