@@ -598,6 +598,36 @@ test("a correction form retrieves only the selected active record and follows a 
   run("correct-template", args, 1);
 });
 
+test("recover only the requested review input from a pinned restore before drafting", (t) => {
+  const { root, file, run } = workspace(t);
+  const from = join(root, "before-draft");
+  const copy = join(root, "restored");
+  const brief = "\uFEFFInclude a total.\r\n";
+  const rubric = file("full.json", full);
+  run("init", ["--rubric", rubric, "--request", file("request", brief)], 0, from);
+  const backup = join(root, "retained");
+  const { tip } = run("backup", ["--file", backup], 0, from);
+  run("restore", ["--file", backup, "--expect-tip", tip], 0, copy);
+  const out = join(root, "recovered");
+  const args = ["--input", "brief", "--out", out];
+  const pin = ["--expect-tip", tip];
+  run("recover-input", args, 1, copy);
+  run("recover-input", [...args, "--expect-tip", "0".repeat(64)], 1, copy);
+  run("recover-input", [...args, "--expect-tip", run("audit").tip], 1); // LITE has no brief.
+  assert.deepEqual(run("recover-input", [...args, ...pin], 0, copy), {
+    tip, briefId: createHash("sha256").update(brief).digest("hex")
+  });
+  const frozen = ["--input", "frozen", ...pin, "--out"];
+  run("recover-input", [...frozen, out], 1, copy);
+  assert.deepEqual(readFileSync(out), Buffer.from(brief));
+  const result = run("recover-input", [...frozen, out + ".json"], 0, copy);
+  const freeze = spawnSync(process.execPath, [fileURLToPath(new URL("../scripts/review.mjs", import.meta.url)), "freeze", "--rubric", rubric]);
+  assert.equal(freeze.status, 0);
+  assert.deepEqual(readFileSync(out + ".json"), freeze.stdout);
+  assert.deepEqual(result, { tip, rubricId: JSON.parse(freeze.stdout).rubricId });
+  assert.deepEqual(run("audit", [], 0, copy), { tip, verified: true, events: 1 });
+});
+
 test("recover a private draft byte for byte from a pinned restore without exporting the journal", (t) => {
   const draft = "\uFEFFTotal 420\r\nDue 7 May\r\n";
   const { root, dir, file, run } = workspace(t, full, draft);
