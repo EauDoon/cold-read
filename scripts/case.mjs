@@ -9,6 +9,7 @@ import { answeredFindings, checkRevisionWrite, current, equal, exportLedger, fin
 const commands = {
   init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
   "recover-draft": ["round", "out"],
+  "recover-input": ["input", "out"],
   "receipt-set": ["receipt"],
   "correct-preview": ["file", "bind-case"],
   "correct-template": ["lens", "criterion"],
@@ -51,6 +52,7 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   apply-withdrawal --case DIR --file NOTICE --expect-withdrawal WITHDRAWAL_TIP
   preview|assess|records|status|history|ledger|audit --case DIR
   recover-draft --case DIR --round 1|2 --expect-tip DIGEST --out NEW
+  recover-input --case DIR --input brief|frozen --expect-tip DIGEST --out NEW
   inspect --case DIR --round 1|2
   upgrade --case DIR (for an affected open 2.0 round)
   backup --case DIR --file NEW
@@ -121,7 +123,7 @@ function run([command, ...args]) {
     };
   }
   if (needsUpgrade(state)) {
-    requireCase(["upgrade", "status", "records", "history", "inspect", "recover-draft", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
+    requireCase(["upgrade", "status", "records", "history", "inspect", "recover-draft", "recover-input", "audit", "backup"].includes(command), "upgrade this open 2.0 round before continuing");
   }
   switch (command) {
     case "withdraw-template": {
@@ -155,6 +157,19 @@ function run([command, ...args]) {
     case "status": return { tip: snapshot.tip, ...summary(state) };
     case "audit": return { verified: true, events: snapshot.events.length, tip: snapshot.tip };
     case "history": return snapshot.events.map(({ seq, time, kind, digest }) => ({ seq, time, kind, digest }));
+    case "recover-input": {
+      const input = required("input");
+      required("expect-tip");
+      requireCase(input === "brief" || input === "frozen", "choose --input brief or frozen");
+      const out = recoveryOutput(required("out"));
+      if (input === "brief") {
+        requireCase(state.request !== undefined, "case has no original brief");
+        writeNew(out, state.request);
+        return { tip: snapshot.tip, briefId: hash(state.request) };
+      }
+      writeNew(out, JSON.stringify(state.frozen, null, 2) + "\n");
+      return { tip: snapshot.tip, rubricId: state.frozen.rubricId };
+    }
     case "recover-draft":
     case "inspect": {
       const round = required("round");

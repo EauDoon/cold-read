@@ -219,6 +219,17 @@ node scripts/case.mjs audit --case "$work/recovered" --expect-tip "$saved_tip"
 node scripts/case.mjs status --case "$work/recovered"
 ```
 
+### Recover the original brief or frozen rubric
+
+If the working files are gone, restore the backup first or use the existing case. Supply the audit tip you saved for that snapshot. Either command works even before the first draft.
+
+```sh
+node scripts/case.mjs recover-input --case "$case_dir" --input brief --expect-tip "$saved_tip" --out "$work/request.txt"
+node scripts/case.mjs recover-input --case "$case_dir" --input frozen --expect-tip "$saved_tip" --out "$work/frozen.json"
+```
+
+Choose a new private filename outside the journals. The brief keeps its exact UTF-8 bytes, including the marker and line endings. A case without a brief lens has no request to recover. The frozen file uses the [workbench](README.md) freeze format with its rubric fingerprint. The original JSON spacing is not retained. Each command prints only the tip and the selected input's fingerprint. Neither appends a handoff or changes the case.
+
 ### Recover a lost working draft
 
 To recover only the reviewed text from a verified case or restored backup, choose the round and supply the audit tip retained for that snapshot.
