@@ -530,6 +530,49 @@ test("bound receipts are filed together or not at all, including on a restored j
     inputs.map(({ caseVersionId, ...item }) => item));
 });
 
+test("a calculation set commits once, survives restore and checks every revised run", (t) => {
+  const rubric = { ...full, criteria: [...full.criteria, { id: "tax", rule: "Check the tax.", numeric: true }] };
+  const { root, run, file, receipt } = workspace(t, rubric);
+  const record = (criterion, executionId, matchesArtifact = true) => ({
+    ...run("evidence-template", ["--criterion", criterion]), executionId, inputs: "1 and 2",
+    method: "addition", result: "3", matchesArtifact, note: "Recalculated independently"
+  });
+  const submit = (items, code = 0, dir) => run("evidence-set", items.flatMap((row, i) =>
+    ["--evidence", file("calculation-" + i, row)]), code, dir);
+  const sum = record("sum", "Total");
+  const tax = record("tax", "Tax", false);
+  const before = run("audit");
+  for (const bad of [sum, { ...tax, caseVersionId: undefined }, { ...tax, caseVersionId: "0".repeat(64) },
+    { ...tax, matchesArtifact: null }, { ...tax, criterion: "due" }, "incomplete"]) {
+    submit([sum, bad], 1);
+    assert.deepEqual(run("audit"), before);
+  }
+  const saved = submit([sum, tax]);
+  assert.deepEqual(saved.pendingEvidence, []);
+  assert.equal(run("audit").events, before.events + 1);
+  assert.equal(run("history").at(-1).kind, "evidence-set");
+  const backup = join(root, "backup");
+  const copy = join(root, "restored");
+  run("backup", ["--file", backup]);
+  run("restore", ["--file", backup, "--expect-tip", saved.tip], 0, copy);
+  assert.equal(submit([tax, sum], 0, copy).tip, saved.tip);
+  submit([{ ...tax, matchesArtifact: true }, sum], 1, copy);
+  assert.deepEqual(run("audit", [], 0, copy), run("audit"));
+  for (const lens of rubric.lenses) {
+    run("handoff", ["--lens", lens]);
+    run("receipt", ["--file", file("reader", receipt(lens, lens))]);
+  }
+  assert.equal(run("assess", [], 2).report.verdict, "BLOCKED");
+  run("version", ["--artifact", file("revised", "Total 3 plus tax 3")]);
+  const fresh = record("tax", "NewTax");
+  const revised = run("audit");
+  assert.match(submit([fresh, record("sum", "TOTAL")], 1), /fresh operator/);
+  assert.deepEqual(run("audit"), revised);
+  run("evidence", ["--file", file("single", fresh)]);
+  assert.deepEqual(submit([fresh, record("sum", "NewSum")]).pendingEvidence, []);
+  assert.equal(run("history").at(-1).kind, "evidence");
+});
+
 test("a receipt set can finish an intake started with a single file", (t) => {
   const { run, file, receipt } = workspace(t, full);
   const files = full.lenses.map((lens) => {
