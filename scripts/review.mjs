@@ -125,14 +125,16 @@ function findingReplyTemplate(packet) {
   return { requestId, reader: "", finding: { criterion: criterion.id, status: null, note: "" } };
 }
 
-function atInput(kind, number, operation) {
+function atInput(kind, number, operation, issues) {
   if (number === null) return operation();
   try {
     return operation();
   } catch (error) {
     const reason = error instanceof SyntaxError ? "invalid JSON input"
       : error.path !== undefined ? "cannot read file (" + error.code + ")" : error.message;
-    throw new Error(kind + " " + number + ": " + reason, { cause: error });
+    const message = kind + " " + number + ": " + reason;
+    if (!issues) throw new Error(message, { cause: error });
+    issues.set(number, message);
   }
 }
 
@@ -208,7 +210,7 @@ function priorRunHistory(prior, numericIds, disputes) {
 
 // Case journals track executions separately. Their report bytes must stay stable on replay.
 export function assess({ frozen, artifact, round, receipts, numericEvidence = [], prior, request },
-  priorRecomputes = [], { journal = false, legacyBrief = false } = {}) {
+  priorRecomputes = [], { journal = false, legacyBrief = false, receiptIssues } = {}) {
   const { rubric, rubricId } = checkedFreeze(frozen);
   must(Array.isArray(receipts) && Array.isArray(numericEvidence), "receipts and numericEvidence must be arrays");
   const usesBrief = rubric.lenses.includes("brief");
@@ -259,6 +261,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
   const findingKey = (f) => json([f.lens, f.criterion]);
   for (const [index, item] of receipts.entries()) {
     const number = journal ? null : index + 1;
+    if (receiptIssues?.has(number)) continue; // File could not be read or parsed.
     const valid = atInput("receipt", number, () => {
       must(expected.has(item?.lens), "unexpected receipt lens");
       const previous = seen.get(item.lens);
@@ -271,12 +274,16 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
       readers.set(readerKey, number);
       seen.set(checked.lens, number);
       return checked;
-    });
+    }, receiptIssues);
+    if (receiptIssues?.has(number)) continue;
     for (const { criterion, status, quote, note } of valid.findings) {
       if (status === "FAIL") failures.push({ lens: valid.lens, criterion, quote, note });
       if (status === "UNCHECKED") unchecked.push({ lens: valid.lens, criterion, note });
       if (status === "PASS") passes.add(findingKey({ lens: valid.lens, criterion }));
     }
+  }
+  if (receiptIssues?.size) {
+    throw new Error([...receiptIssues].sort(([a], [b]) => a - b).map(([, message]) => message).join("\n"));
   }
   for (const lens of expected.keys()) if (!seen.has(lens)) unchecked.push({ lens, note: "missing reader receipt" });
   const closed = new Map();
@@ -390,9 +397,10 @@ const usage = `Usage:
   node scripts/review.mjs numeric-template --frozen frozen.json --artifact draft.md
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence
+  node scripts/review.mjs check-receipts --frozen frozen.json --artifact draft.md --round 1 --receipt evidence.json
   node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
-  assess also accepts one --receipt FILE per returned reader receipt.
-Options: packet/template/numeric-template/assess accept --expect-inputs INPUTS_ID from pin-inputs.
+  check-receipts and assess accept separate --receipt files or one --receipts array.
+Options: packet/template/numeric-template/check-receipts/assess accept --expect-inputs INPUTS_ID from pin-inputs.
   For a routed brief, pass --request request.txt --expect-brief BRIEF_ID from pin-brief.
   --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
 
@@ -408,6 +416,7 @@ export function cli(argv) {
     "numeric-template": ["frozen", "artifact", "expect-inputs"],
     packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
     template: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
+    "check-receipts": ["frozen", "artifact", "round", "receipts", "receipt", "prior", "request", "expect-inputs", "expect-brief"],
     assess: ["frozen", "artifact", "round", "receipts", "receipt", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs", "expect-brief"],
   };
   must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
@@ -476,21 +485,33 @@ export function cli(argv) {
   }
   if (command === "packet") return { output: packet(frozen, artifact, round, required("lens"), request), exit: 0 };
   if (command === "template") return { output: template(frozen, artifact, round, required("lens"), request), exit: 0 };
+  // Only a blind intake check collects errors. Assessment and journal replay
+  // still stop on the first bad input.
+  const receiptIssues = command === "check-receipts" ? new Map() : undefined;
   let receipts;
   if (values.receipt) {
     must(values.receipts === undefined, "choose either --receipt files or one --receipts array");
     must(values.receipt.every(isText), "each --receipt needs a filename");
     must(values.receipt.length <= checkedFreeze(frozen).rubric.lenses.length, "provide at most one receipt per routed lens");
-    receipts = values.receipt.map((path, i) => atInput("receipt", i + 1, () => readJson(path)));
+    receipts = values.receipt.map((path, i) => atInput("receipt", i + 1, () => readJson(path), receiptIssues));
+  } else if (receiptIssues && values.receipts === undefined) {
+    receipts = [];
   } else {
     must(values.receipts !== undefined, "provide --receipt FILE for each returned receipt or --receipts ARRAY_FILE");
     receipts = readJson(required("receipts"));
+  }
+  if (receiptIssues && Array.isArray(receipts)) {
+    must(receipts.length <= frozen.rubric.lenses.length, "provide at most one receipt per routed lens");
   }
   const report = assess({
     frozen, artifact, round, request, receipts,
     numericEvidence: values["numeric-evidence"] ? readJson(values["numeric-evidence"]) : undefined,
     prior: values.prior ? readJson(values.prior, priorLimit) : undefined,
-  });
+  }, [], { receiptIssues });
+  if (receiptIssues) {
+    const missing = report.required.filter((lens) => !report.received.includes(lens));
+    return { output: { complete: !missing.length, received: report.received, missing }, exit: 0 };
+  }
   return { output: values.ledger ? ledger(report) : report, exit: report.verdict === "BLOCKED" || (values["require-clean"] && report.verdict !== "CLEAN") ? 2 : 0 };
 }
 
