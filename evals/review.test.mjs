@@ -131,6 +131,52 @@ test("blind intake checks every receipt and lists missing lenses without a verdi
   }
 });
 
+test("blind receipt pins catch late corrections before assessment across file formats", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "review-pin-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  save("frozen", frozen);
+  writeFileSync(join(dir, "draft"), artifact);
+  writeFileSync(join(dir, "request"), request);
+  const invoke = (command, ...args) => spawnSync(process.execPath, [cli, command, "--frozen", "frozen",
+    "--artifact", "draft", "--request", "request", "--round", "1", ...args], { cwd: dir, encoding: "utf8" });
+  const rows = successful();
+  rows[0].findings[0] = { criterion: "price", status: "FAIL", quote: "300", note: "Check the number" };
+  save("all", rows);
+  const check = invoke("check-receipts", "--receipts", "all", "--pin-receipts");
+  assert.equal(check.status, 0, check.stderr);
+  assert.doesNotMatch(check.stdout, /Check the number|Reader1|FAIL|BLOCKED/);
+  const { receiptsId } = JSON.parse(check.stdout);
+  assert.match(receiptsId, /^[0-9a-f]{64}$/);
+  const pin = ["--expect-receipts", receiptsId];
+  const files = [...rows].reverse().flatMap((row) => {
+    const { findings, ...fields } = row;
+    save(row.lens, { findings: [...findings].reverse(), ...fields });
+    return ["--receipt", row.lens];
+  });
+  const checked = invoke("check-receipts", ...files, ...pin, "--pin-receipts");
+  assert.equal(checked.stdout, check.stdout);
+  const assessed = invoke("assess", ...files, ...pin);
+  assert.equal(assessed.status, 2, assessed.stderr);
+  assert.equal(JSON.parse(assessed.stdout).verdict, "BLOCKED");
+  const refuse = (command, ...args) => {
+    const result = invoke(command, ...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.doesNotMatch(result.stderr, /Check the number|Reader1|FAIL|BLOCKED/);
+  };
+  refuse("assess", ...files.slice(2), ...pin);
+  refuse("assess", ...files, ...pin, ...pin);
+  refuse("check-receipts", ...files, "--expect-receipts", "invalid");
+  for (const change of [{ reader: "Other" }, { findings: successful()[0].findings },
+    { findings: rows[0].findings.map((item) => ({ ...item, note: "Changed note" })) }]) {
+    save("evidence", { ...rows[0], ...change });
+    refuse("assess", ...files, ...pin);
+    refuse("check-receipts", ...files, ...pin);
+  }
+});
+
 test("numeric-template prepares a pinned evidence array without making operator decisions", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "review-numbers-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
