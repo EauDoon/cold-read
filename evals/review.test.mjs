@@ -96,6 +96,47 @@ test("assess errors identify receipt positions in file and array order", (t) => 
   refused(files, /receipt 3: invalid JSON input/);
 });
 
+test("numeric-template prepares a pinned evidence array without making operator decisions", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "review-numbers-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const run = (command, ...args) => spawnSync(process.execPath, [cli, command,
+    "--frozen", "frozen", "--artifact", "draft", ...args], { cwd: dir, encoding: "utf8" });
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  const rules = freeze({ ...full, criteria: [criteria[0], criteria[1], { ...criteria[2], id: "brief", numeric: true }] });
+  save("frozen", rules);
+  const draft = "\uFEFFTwo rows total 300.\r\n";
+  writeFileSync(join(dir, "draft"), draft);
+  const pin = ["--expect-inputs", JSON.parse(run("pin-inputs").stdout).inputsId];
+  const records = JSON.parse(run("numeric-template", ...pin).stdout);
+  const artifactId = createHash("sha256").update(draft).digest("hex");
+  assert.deepEqual(records, ["price", "brief"].map((criterion) => ({
+    criterion, artifactId, executionId: "", note: "", matchesArtifact: null
+  })));
+  const receipts = rules.rubric.lenses.map((lens) => {
+    const item = template(rules, draft, 1, lens, lens === "brief" ? request : undefined);
+    return { ...item, reader: lens, findings: item.findings.map(({ criterion }) => ({ criterion, status: "PASS", note: "Checked" })) };
+  });
+  save("receipts", receipts);
+  writeFileSync(join(dir, "request"), request);
+  const check = () => {
+    save("numbers", records);
+    return run("assess", "--request", "request", "--round", "1", "--receipts", "receipts", "--numeric-evidence", "numbers");
+  };
+  records.forEach((row, i) => Object.assign(row, { executionId: "Run" + i, note: "Recomputed" }));
+  assert.equal(check().status, 1);
+  records.forEach((row) => { row.matchesArtifact = true; });
+  assert.equal(JSON.parse(check().stdout).verdict, "CLEAN");
+  records[0].matchesArtifact = false;
+  assert.equal(check().status, 2);
+  writeFileSync(join(dir, "draft"), draft.trim());
+  const stale = run("numeric-template", ...pin);
+  assert.equal(stale.status, 1);
+  assert.equal(stale.stdout, "");
+  save("frozen", freeze({ ...full, paidArithmetic: false, criteria: criteria.map(({ id, rule }) => ({ id, rule })) }));
+  assert.deepEqual(JSON.parse(run("numeric-template").stdout), []);
+});
+
 test("assess identifies numeric evidence rows in supplied order", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "cold-read-numbers-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
