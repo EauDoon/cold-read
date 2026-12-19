@@ -105,6 +105,19 @@ Give every round-two calculation a fresh execution ID, even if the only change w
 
 When you resume an older open revision, check `status` for `staleCalculations`. These criteria have a reused first-round ID. A previous report remains available for inspection. Until you correct the affected records, `preview` exits 2 and lists them under `releaseBlockedByCalculations`. Assessment and release are blocked. Rerun those calculations, use `correct` below to replace their records and reassess, or close on hold. Closed cases retain their original audit tips and decisions.
 
+### File calculations together
+
+If the rubric has several numeric criteria, complete one `evidence-template` per calculation. For a rubric with both `sum` and `tax`, submit the two files together.
+
+```sh
+node scripts/case.mjs evidence-set --case "$case_dir" \
+  --evidence "$work/sum.json" --evidence "$work/tax.json"
+```
+
+Keep each form's `caseVersionId` and submit each criterion once. A missing decision, stale record or conflicting calculation leaves every new file unfiled. Fix the files and retry the set. A recorded mismatch is valid evidence and still blocks assessment. An identical retry in any order preserves the case tip.
+
+Two or more new calculations create one `evidence-set` journal event. Use this CLI version or newer to restore it. If only one file is new, the case keeps the single-record format.
+
 ## Correct an accepted record
 
 When the draft is correct but an operator transcribed a source record incorrectly, prepare a private correction for that record. Select a receipt by lens or a calculation by criterion.
