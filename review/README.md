@@ -60,7 +60,15 @@ Pass the same `--request` and `--expect-brief` pair when preparing the brief rec
 
 ## Close and record
 
-For numeric criteria, the operator runs the independent recompute outside this tool. Then record one entry per checked criterion in `numeric.json`: `criterion`, the current `artifactId` from the receipt template, a non-identifying `executionId`, and a `note` naming the evidence. The tool never executes reader-provided scripts, authenticates readers, or adjudicates whether a quote supports a claim.
+To prepare the operator's calculation file, use the draft and frozen rubric from handoff. Choose a new output filename for each revision. Omit `--expect-inputs` if you did not retain a draft pin.
+
+```bash
+node scripts/review.mjs numeric-template --frozen frozen.json --artifact draft.md --expect-inputs "$INPUTS_ID" > numeric.json
+```
+
+The array has one row per numeric criterion in rubric order, or no rows if none are numeric. Each row carries the criterion ID and the exact draft fingerprint. Keep both fields. Run the independent recompute outside this tool, then add a non-identifying `executionId` and a `note` naming the evidence. Fill in the decision for each checked row. Remove any row you did not check so the assessment records the missing recompute. A blank row cannot count as evidence.
+
+The tool never executes reader-provided scripts, authenticates readers, or adjudicates whether a quote supports a claim.
 
 If a calculation record is invalid, `assess` identifies its position in the `--numeric-evidence` array, counting from 1 in file order. A repeated criterion names both rows. Correct the input and rerun with the full array. An invalid record exits 1 without a verdict.
 

@@ -387,11 +387,12 @@ const usage = `Usage:
   node scripts/review.mjs check-finding-reply --file recheck.json --reply reader-reply.json [--expect-request REQUEST_ID]
   node scripts/review.mjs pin-brief --request request.txt
   node scripts/review.mjs pin-inputs --frozen frozen.json --artifact draft.md
+  node scripts/review.mjs numeric-template --frozen frozen.json --artifact draft.md
   node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence
   node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
   assess also accepts one --receipt FILE per returned reader receipt.
-Options: packet/template/assess accept --expect-inputs INPUTS_ID from pin-inputs.
+Options: packet/template/numeric-template/assess accept --expect-inputs INPUTS_ID from pin-inputs.
   For a routed brief, pass --request request.txt --expect-brief BRIEF_ID from pin-brief.
   --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
 
@@ -404,6 +405,7 @@ export function cli(argv) {
     "check-finding-reply": ["file", "reply", "expect-request"],
     "pin-brief": ["request"],
     "pin-inputs": ["frozen", "artifact"],
+    "numeric-template": ["frozen", "artifact", "expect-inputs"],
     packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
     template: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
     assess: ["frozen", "artifact", "round", "receipts", "receipt", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs", "expect-brief"],
@@ -451,9 +453,16 @@ export function cli(argv) {
   const artifact = readText(required("artifact"));
   if (command === "pin-inputs") return { output: inputPin(frozen, artifact), exit: 0 };
   const expected = values["expect-inputs"];
+  const pin = expected !== undefined || command === "numeric-template" ? inputPin(frozen, artifact) : undefined;
   if (expected !== undefined) {
     must(digest.test(expected), "--expect-inputs needs one lowercase SHA-256 digest");
-    must(inputPin(frozen, artifact).inputsId === expected, "input pin differs from the retained rubric and draft");
+    must(pin.inputsId === expected, "input pin differs from the retained rubric and draft");
+  }
+  if (command === "numeric-template") {
+    const output = frozen.rubric.criteria.filter((c) => c.numeric).map(({ id }) => ({
+      criterion: id, artifactId: pin.artifactId, executionId: "", note: "", matchesArtifact: null,
+    }));
+    return { output, exit: 0 };
   }
   const roundString = required("round");
   must(roundString === "1" || roundString === "2", "--round must be 1 or 2");
