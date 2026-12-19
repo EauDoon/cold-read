@@ -85,7 +85,11 @@ function consume(snapshot, event) {
 }
 
 export function replayJournal(events) {
-  const snapshot = fresh();
+  return extendJournal(fresh(), events);
+}
+
+// Recovery owns this in-memory snapshot. Discard it on any replay error.
+export function extendJournal(snapshot, events) {
   for (const event of events) consume(snapshot, event);
   return snapshot;
 }
