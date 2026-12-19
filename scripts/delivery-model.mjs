@@ -1,6 +1,7 @@
 import { constants, closeSync, fstatSync, lstatSync, opendirSync, openSync, readSync, realpathSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { hash, requireCase } from "./case-model.mjs";
+import { parseInputJson } from "./review.mjs";
 import { loadCase, readText, writeNew } from "./case-store.mjs";
 import { deliveryArchive } from "./delivery-format.mjs";
 
@@ -26,7 +27,7 @@ function directory(path) {
 }
 
 function manifest(path) {
-  const m = JSON.parse(readText(physical(path), 16384));
+  const m = parseInputJson(readText(physical(path), 16384));
   requireCase(fields(m, ["format","entries"]) && m.format === "cold-read.delivery/1" &&
     Array.isArray(m.entries) && m.entries.length > 0 && m.entries.length <= 32, "invalid manifest");
   const names = new Set();
