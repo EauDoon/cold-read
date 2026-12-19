@@ -518,8 +518,8 @@ export function cli(argv) {
   }
   const report = assess({
     frozen, artifact, round, request, receipts,
-    numericEvidence: values["numeric-evidence"] ? readJson(values["numeric-evidence"]) : undefined,
-    prior: values.prior ? readJson(values.prior, priorLimit) : undefined,
+    numericEvidence: values["numeric-evidence"] === undefined ? undefined : readJson(required("numeric-evidence")),
+    prior: values.prior === undefined ? undefined : readJson(required("prior"), priorLimit),
   }, [], { receiptIssues });
   const expectedReceipts = values["expect-receipts"];
   const receiptsId = values["pin-receipts"] || expectedReceipts !== undefined ? receiptPin(report, receipts) : undefined;
