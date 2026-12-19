@@ -493,6 +493,49 @@ test("the coordinator can pin the exact inputs before preparing or assessing a h
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
 
+test("a full-size rubric survives freeze, handoff and assessment without editing the frozen file", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "cold-read-frozen-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const limit = 5 * 1024 * 1024;
+  const save = (name, text) => writeFileSync(join(dir, name), text);
+  const run = (...args) => spawnSync(process.execPath, [cli, ...args],
+    { cwd: dir, encoding: "utf8", maxBuffer: limit + 8192 });
+  const rubric = { tier: "LITE", lenses: ["all"], criteria: criteria.map(({ id, rule }) => ({ id, rule })) };
+  rubric.criteria[0].rule += "x".repeat(limit - Buffer.byteLength(JSON.stringify(rubric)));
+  const source = JSON.stringify(rubric);
+  assert.equal(Buffer.byteLength(source), limit);
+  save("source", source);
+  const result = run("freeze", "--rubric", "source");
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(Buffer.byteLength(result.stdout) > limit);
+  save("frozen", result.stdout);
+  save("draft", artifact);
+  const inputs = ["--frozen", "frozen", "--artifact", "draft"];
+  const pinned = run("pin-inputs", ...inputs);
+  assert.equal(pinned.status, 0, pinned.stderr);
+  const { inputsId, rubricId } = JSON.parse(pinned.stdout);
+  const round = [...inputs, "--round", "1", "--expect-inputs", inputsId];
+  const packet = run("packet", ...round, "--lens", "all");
+  assert.equal(packet.status, 0, packet.stderr);
+  assert.equal(JSON.parse(packet.stdout).rubric[0].rule, rubric.criteria[0].rule);
+  const receipt = JSON.parse(run("template", ...round, "--lens", "all").stdout);
+  assert.equal(receipt.rubricId, rubricId);
+  receipt.reader = "Reader";
+  receipt.findings = receipt.findings.map(({ criterion }) => ({ criterion, status: "PASS" }));
+  save("receipt", JSON.stringify(receipt));
+  const report = run("assess", ...round, "--receipt", "receipt");
+  assert.equal(report.status, 0, report.stderr);
+  assert.equal(JSON.parse(report.stdout).verdict, "CLEAN");
+  save("source", source + " ");
+  assert.match(run("freeze", "--rubric", "source").stderr, /5 MiB/);
+  rubric.criteria[0].rule += "x".repeat(1024);
+  save("frozen", JSON.stringify(freeze(rubric)));
+  assert.match(run("pin-inputs", ...inputs).stderr, /rules exceed/);
+  truncateSync(join(dir, "frozen"), limit + 4097);
+  assert.match(run("pin-inputs", ...inputs).stderr, /frozen rubric size limit/);
+});
+
 test("a full first-round report assembled from separate receipts can be used intact in round two", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "cold-read-prior-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));

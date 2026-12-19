@@ -347,6 +347,8 @@ export function ledger(report) {
 }
 
 const inputLimit = 5 * 1024 * 1024;
+// freeze adds a fingerprint, defaults and indentation for up to six criteria.
+const frozenLimit = inputLimit + 4096;
 // A FULL report can include notes from six separate receipts and numeric evidence.
 // Reserve space for the CLI's report fields and pretty printing.
 const priorLimit = 7 * inputLimit + 64 * 1024;
@@ -360,6 +362,7 @@ function readText(path, limit = inputLimit) {
     const stat = fstatSync(fd);
     must(stat.isFile() && stat.size <= limit, limit === packetLimit
       ? "expected a regular file within the finding packet size limit"
+      : limit === frozenLimit ? "expected a regular file within the frozen rubric size limit"
       : limit === priorLimit ? "expected a regular file within the prior report size limit"
       : "each input must be a regular file no larger than 5 MiB");
     const data = Buffer.alloc(stat.size + 1);
@@ -442,7 +445,9 @@ export function cli(argv) {
     must(isText(request), "brief lens needs the original request");
     return { output: { briefId: hash(request) }, exit: 0 };
   }
-  const frozen = readJson(required("frozen"));
+  const frozen = checkedFreeze(readJson(required("frozen"), frozenLimit));
+  must(frozen.rubric.criteria.reduce((n, c) => n + Buffer.byteLength(c.rule), 0) <= inputLimit,
+    "rubric rules exceed 5 MiB");
   const artifact = readText(required("artifact"));
   if (command === "pin-inputs") return { output: inputPin(frozen, artifact), exit: 0 };
   const expected = values["expect-inputs"];
