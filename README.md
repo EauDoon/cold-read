@@ -34,7 +34,7 @@ Set up Cold Read from https://github.com/EauDoon/cold-read. Read SKILL.md
 and references/loop-rules.md in .claude/skills/cold-read/ as source material.
 Leave repository commands and reviewer code unexecuted. Check this assistant's
 permissions, skill storage, automatic skill selection and reader isolation.
-Adapt the Claude instructions to what this assistant supports before saving.
+Adapt the skill instructions to what your LLM host supports before saving.
 
 Put these rules in the skill description or routing settings the assistant
 uses to choose skills. If automatic selection is unavailable, keep the rules
