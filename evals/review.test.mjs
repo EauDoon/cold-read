@@ -472,10 +472,19 @@ test("round two demands real revision and fresh distinct reader IDs", () => {
   const passed = run({ ...opts, receipts: second("Reader4", "Reader5", "Reader6") });
   assert.equal(passed.verdict, "CLEAN");
   assert.deepEqual(passed.regression, { fixed: 1, newlyFailing: 0, divergence: false });
+  assert.equal(ledger(prior).findingChanges, undefined);
+  assert.deepEqual(ledger(passed).findingChanges, { new: 0, repeated: 0, unresolved: 0, fixed: 1 });
   const divergent = second("Reader4", "Reader5", "Reader6");
   divergent[1].findings[1].status = "UNCHECKED";
   divergent[0].findings[2] = { criterion: "scope", status: "FAIL", quote: "4 December", note: "Unexpected scope impact" };
   assert.deepEqual(run({ ...opts, receipts: divergent }).regression, { fixed: 0, newlyFailing: 1, divergence: true });
+  const mixed = ledger(run({ ...opts, receipts: divergent }));
+  assert.equal(mixed.failures, 2);
+  assert.deepEqual(mixed.findingChanges, { new: 1, repeated: 0, unresolved: 1, fixed: 0 });
+  assert.doesNotMatch(JSON.stringify(mixed), /December|Reader|scope|Date ambiguous/);
+  divergent[1].findings[1] = { criterion: "date", status: "FAIL", quote: "4 December", note: "Still ambiguous" };
+  assert.deepEqual(ledger(run({ ...opts, receipts: divergent })).findingChanges,
+    { new: 1, repeated: 1, unresolved: 0, fixed: 0 });
   const missed = second("Reader4", "Reader5", "Reader6");
   missed[1].findings[1].status = "UNCHECKED";
   assert.equal(run({ ...opts, receipts: missed }).verdict, "BLOCKED");
