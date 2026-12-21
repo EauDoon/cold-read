@@ -359,6 +359,16 @@ export function ledger(report) {
   const summary = Object.fromEntries(["format", "rubricId", "artifactId", "tier", "round", "verdict"]
     .map((k) => [k, report[k]]));
   summary.failures = report.failures.length + report.unresolvedPrior.length;
+  if (report.regression) {
+    // Fixed findings are historical. Only the other three counts still block.
+    const { fixed, newlyFailing } = report.regression;
+    summary.findingChanges = {
+      new: newlyFailing,
+      repeated: report.failures.length - newlyFailing,
+      unresolved: report.unresolvedPrior.length,
+      fixed,
+    };
+  }
   summary.unchecked = report.unchecked.length;
   if (report.numericDisputes) summary.numericDisputes = report.numericDisputes.length;
   if (report.resolvedCalculations) summary.resolvedCalculations = report.resolvedCalculations.length;
