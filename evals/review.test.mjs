@@ -177,6 +177,71 @@ test("blind receipt pins catch late corrections before assessment across file fo
   }
 });
 
+test("blind intake counts independent calculations without revealing their results", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "check-numbers-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  save("frozen", frozen);
+  writeFileSync(join(dir, "draft"), artifact);
+  writeFileSync(join(dir, "brief"), request);
+  save("receipts", successful());
+  const check = (...args) => spawnSync(process.execPath, [cli, "check-receipts", "--frozen", "frozen",
+    "--artifact", "draft", "--round", "1", "--request", "brief", "--receipts", "receipts", ...args],
+  { cwd: dir, encoding: "utf8" });
+  const original = JSON.parse(check("--pin-receipts").stdout);
+  const pin = ["--expect-receipts", original.receiptsId, "--pin-receipts"];
+  const starting = JSON.parse(check("--check-numeric", ...pin).stdout);
+  assert.deepEqual(starting, { ...original, complete: false, numeric: { received: [], missing: ["price"] } });
+  const args = ["--numeric-evidence", "numbers", ...pin];
+  const row = { criterion: "price", artifactId: successful()[0].artifactId, executionId: "Run1", note: "Private run" };
+  for (const matchesArtifact of [true, false]) {
+    save("numbers", [{ ...row, matchesArtifact }]);
+    const result = check(...args);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ...original, numeric: { received: ["price"], missing: [] } });
+    assert.doesNotMatch(result.stdout, /Private run|Run1|matchesArtifact|BLOCKED|CLEAN/);
+  }
+  for (const bad of [[row, row], [{ ...row, artifactId: "0".repeat(64) }], [{ ...row, matchesArtifact: null }]]) {
+    save("numbers", bad);
+    const result = check(...args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.doesNotMatch(result.stderr, /Private run|Run1/);
+  }
+});
+
+test("intake returns separate blank coordinator forms for missing lenses only", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "check-missing-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
+  const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
+  save("frozen", frozen);
+  writeFileSync(join(dir, "draft"), artifact);
+  writeFileSync(join(dir, "brief"), request);
+  const rows = successful();
+  rows[0].findings[0] = { criterion: "price", status: "FAIL", quote: "300", note: "Private concern" };
+  save("first", rows[0]);
+  save("all", rows);
+  const check = (...args) => spawnSync(process.execPath, [cli, "check-receipts", "--frozen", "frozen",
+    "--artifact", "draft", "--request", "brief", "--round", "1", "--missing-templates", ...args],
+  { cwd: dir, encoding: "utf8" });
+  const result = check("--receipt", "first", "--check-numeric");
+  assert.equal(result.status, 0, result.stderr);
+  const output = JSON.parse(result.stdout);
+  assert.deepEqual(output.templates, {
+    brief: template(frozen, artifact, 1, "brief", request),
+    consistency: template(frozen, artifact, 1, "consistency"),
+  });
+  assert.deepEqual(output.missing, ["brief", "consistency"]);
+  assert.deepEqual(output.numeric.missing, ["price"]);
+  assert.doesNotMatch(result.stdout, /Private concern|Reader1|FAIL|BLOCKED|Prepare a short invoice|Pay by Friday/);
+  assert.deepEqual(JSON.parse(check("--receipts", "all").stdout).templates, {});
+  const stale = check("--receipt", "first", "--expect-inputs", "0".repeat(64));
+  assert.equal(stale.status, 1);
+  assert.equal(stale.stdout, "");
+});
+
 test("numeric-template prepares a pinned evidence array without making operator decisions", (t) => {
   const dir = mkdtempSync(join(tmpdir(), "review-numbers-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
