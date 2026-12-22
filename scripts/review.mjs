@@ -423,6 +423,11 @@ const usage = `Usage:
   node scripts/review.mjs assess --frozen frozen.json --artifact draft.md --round 1 --receipts receipts.json
   check-receipts and assess accept separate --receipt files or one --receipts array.
   check-receipts --pin-receipts returns a receiptsId. Use --expect-receipts ID on check-receipts or assess.
+  By default complete covers reader receipts only. Add --check-numeric to include operator calculations.
+  --numeric-evidence evidence.json enables that check and supplies the returned calculations.
+  A discrepancy counts as received. Only assess reports a verdict. The receipt ID excludes calculations.
+  --missing-templates returns blank forms keyed by outstanding lens for the coordinator.
+  Keep this report private. Share only the individual form and packet for each assigned reader.
 Options: packet/template/numeric-template/check-receipts/assess accept --expect-inputs INPUTS_ID from pin-inputs.
   For a routed brief, pass --request request.txt --expect-brief BRIEF_ID from pin-brief.
   --request brief.txt (when producing a brief packet/template or assessing a routed brief); assess --numeric-evidence evidence.json --prior report.json --ledger --require-clean.`;
@@ -439,12 +444,13 @@ export function cli(argv) {
     "numeric-template": ["frozen", "artifact", "expect-inputs"],
     packet: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
     template: ["frozen", "artifact", "round", "lens", "request", "expect-inputs", "expect-brief"],
-    "check-receipts": ["frozen", "artifact", "round", "receipts", "receipt", "prior", "request", "expect-inputs", "expect-brief", "pin-receipts", "expect-receipts"],
+    "check-receipts": ["frozen", "artifact", "round", "receipts", "receipt", "prior", "request", "expect-inputs", "expect-brief", "pin-receipts", "expect-receipts",
+      "numeric-evidence", "check-numeric", "missing-templates"],
     assess: ["frozen", "artifact", "round", "receipts", "receipt", "numeric-evidence", "prior", "request", "ledger", "require-clean", "expect-inputs", "expect-brief", "expect-receipts"],
   };
   must(Object.hasOwn(commandOptions, command), "unknown command; use --help");
   const options = Object.fromEntries(commandOptions[command].map((key) => [key, {
-    type: ["ledger", "require-clean", "pin-receipts"].includes(key) ? "boolean" : "string", multiple: key === "receipt",
+    type: ["ledger", "require-clean", "pin-receipts", "check-numeric", "missing-templates"].includes(key) ? "boolean" : "string", multiple: key === "receipt",
   }]));
   const { values, tokens } = parseArgs({ args, options, tokens: true });
   const seen = new Set();
@@ -526,9 +532,9 @@ export function cli(argv) {
   if (receiptIssues && Array.isArray(receipts)) {
     must(receipts.length <= frozen.rubric.lenses.length, "provide at most one receipt per routed lens");
   }
+  const numericEvidence = values["numeric-evidence"] === undefined ? undefined : readJson(required("numeric-evidence"));
   const report = assess({
-    frozen, artifact, round, request, receipts,
-    numericEvidence: values["numeric-evidence"] === undefined ? undefined : readJson(required("numeric-evidence")),
+    frozen, artifact, round, request, receipts, numericEvidence,
     prior: values.prior === undefined ? undefined : readJson(required("prior"), priorLimit),
   }, [], { receiptIssues });
   const expectedReceipts = values["expect-receipts"];
@@ -539,8 +545,22 @@ export function cli(argv) {
   }
   if (receiptIssues) {
     const missing = report.required.filter((lens) => !report.received.includes(lens));
-    return { output: { complete: !missing.length, received: report.received, missing,
-      ...(values["pin-receipts"] ? { receiptsId } : {}) }, exit: 0 };
+    const output = { complete: !missing.length, received: report.received, missing };
+    if (values["pin-receipts"]) output.receiptsId = receiptsId;
+    if (values["check-numeric"] || numericEvidence !== undefined) {
+      // assess has validated each supplied calculation against this draft and round.
+      // Report coverage only, never the result or the operator's notes.
+      const received = (numericEvidence ?? []).map((row) => row.criterion).sort();
+      const missingNumbers = frozen.rubric.criteria
+        .filter((c) => c.numeric && !received.includes(c.id)).map((c) => c.id).sort();
+      output.numeric = { received, missing: missingNumbers };
+      if (missingNumbers.length) output.complete = false;
+    }
+    if (values["missing-templates"]) {
+      output.templates = Object.fromEntries(missing.map((lens) =>
+        [lens, template(frozen, artifact, round, lens, lens === "brief" ? request : undefined)]));
+    }
+    return { output, exit: 0 };
   }
   return { output: values.ledger ? ledger(report) : report, exit: report.verdict === "BLOCKED" || (values["require-clean"] && report.verdict !== "CLEAN") ? 2 : 0 };
 }
