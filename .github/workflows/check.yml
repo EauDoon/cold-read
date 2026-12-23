@@ -22,3 +22,19 @@ jobs:
       - run: python scripts/check_skill.py
       - run: npm test
       - run: npm run evals
+
+  # The guides promise Node 18 or newer on a POSIX filesystem.
+  compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, node: "18" }
+          - { os: macos-latest, node: "22" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --test evals/*.test.mjs

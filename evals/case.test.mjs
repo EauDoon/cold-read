@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync, spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync, rmSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ const full = JSON.parse(readFileSync(new URL("../review/rubric.json", import.met
 const lite = { tier: "LITE", lenses: ["all"], criteria: full.criteria.map(({ id, rule }) => ({ id, rule })) };
 
 function workspace(t, rubric = lite, draft = "Evidence total 3 on Monday") {
-  const root = mkdtempSync(join(tmpdir(), "cold-case-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "cold-case-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, "case");
   function file(name, value) {
