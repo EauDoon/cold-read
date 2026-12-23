@@ -122,7 +122,8 @@ The [evaluation cases](evals/README.md) show examples of when the review should 
 .github/
 ├── ISSUE_TEMPLATE/       # bug report and feature request forms
 ├── PULL_REQUEST_TEMPLATE.md
-└── workflows/check.yml   # check script, unit tests, and evals on main and pull requests
+├── workflows/check.yml   # check script, unit tests, and evals on main and pull requests
+└── workflows/macos.yml   # unit tests on macOS, weekly and on demand
 evals/
 ├── README.md             # every case, with how to grade a live run
 ├── cases/                # B1 to B20 behavior and T1 to T8 trigger cases as JSON
