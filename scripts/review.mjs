@@ -147,11 +147,16 @@ export function parseReply(text) {
   return JSON.parse(fenced ? fenced[1] : body);
 }
 
-// Readers see one line break where a CRLF draft has two characters. Restore the passage as the source has it.
+// Readers cannot see whether a line ends in CRLF or LF. Restore the passage as the source has it.
 function sourceQuote(quote, sources) {
-  if (!isText(quote) || sources.some((source) => source.includes(quote))) return quote;
-  const crlf = quote.replace(/\r?\n/g, "\r\n");
-  return sources.some((source) => source.includes(crlf)) ? crlf : quote;
+  if (!isText(quote) || !/\n/.test(quote) || sources.some((source) => source.includes(quote))) return quote;
+  const lines = quote.split(/\r?\n/).map((line) => line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const passage = new RegExp(lines.join("\\r?\\n"));
+  for (const source of sources) {
+    const match = passage.exec(source);
+    if (match) return match[0];
+  }
+  return quote;
 }
 
 // Name the finding to repair. The blind receipt check keeps its generic messages.
@@ -385,6 +390,7 @@ export function assess({ frozen, artifact, round, receipts, numericEvidence = []
     }, receiptIssues);
     if (receiptIssues?.has(number)) continue;
     for (const { criterion, status, quote, note } of valid.findings) {
+      // A quote found in both texts stays unlabeled, as sealed reports already record it.
       if (status === "FAIL") failures.push({ lens: valid.lens, criterion, quote, note,
         ...(artifact.includes(quote) ? {} : { quotedFrom: "request" }) });
       if (status === "UNCHECKED") unchecked.push({ lens: valid.lens, criterion, note });

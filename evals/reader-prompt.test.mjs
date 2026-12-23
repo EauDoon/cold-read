@@ -147,6 +147,9 @@ test("a quote across a line break matches a draft with CRLF endings and keeps it
   const receipt = fill("evidence", "ReaderA", failing("Total: 200 USD\nTerms: 30 days"), text);
   assert.equal(receipt.findings[1].quote, "Total: 200 USD\r\nTerms: 30 days");
   assert.throws(() => fill("evidence", "ReaderA", failing("Total: 200 USD\nTerms: 31 days"), text), /finding terms/);
+  const mixed = "Total (net): 200 USD\r\nTerms: 30 days\nEnd";
+  const whole = fill("evidence", "ReaderA", failing("Total (net): 200 USD\nTerms: 30 days\nEnd"), mixed);
+  assert.equal(whole.findings[1].quote, mixed);
 });
 
 test("a reassessed brief finding may quote the request too", () => {

@@ -251,7 +251,7 @@ Re-read once: go back to step 3 with a fresh evaluator. Stop at whichever comes 
 - Two rounds are done: the first read and one re-read. Hard cap. The cost of
   this loop compounds, and a stopping condition is the only guardrail against it.
 
-If criteria are still failing at the cap, report BLOCKED and leave delivery to the operator. Do not run round three. On a FULL run, a fix made after the last round closes its FAIL only through the fix-held check in 6a, which is not a round. LITE and DELTA have one round, so the operator checks each one-line fix against its quoted FAIL and lists it under Changed.
+If criteria are still failing at the cap, report BLOCKED and leave delivery to the operator. Do not run round three. On a FULL run, a fix made after the last round closes its FAIL only through the fix-held check in 6a, which is not a round. LITE and DELTA have one round, so the operator checks each one-line fix against its quoted FAIL, recalculates any figure it touched and lists it under Changed.
 
 ### 6a. Loop rules
 
@@ -267,7 +267,7 @@ Full text, with the failure that earned each rule, in references/loop-rules.md.
 - **Mechanism lens** when the artifact has economics: who profits from behaving badly, stated as a scenario with a loss.
 - **An evaluator's finding is a claim, not a source.** Quote the primary before a supplied fact enters the artifact.
 - **Round two is a regression read** by a fresh evaluator, without the finding list; the brief lens and every operator recompute rerun on the whole artifact.
-- **Fix-held check.** When a FULL run ends with fixes no reader has seen, the operator hands one fresh reader the last fix pass's diff and the FAILs it answers, each with its criterion, its quote and what was wrong, plus any source it rests on. Nothing else. Each FAIL comes back HELD, NOT HELD or BROKE, and only HELD closes it. Once per run.
+- **Fix-held check.** When a FULL run ends with fixes no reader has seen, the operator hands one fresh reader the last fix pass's diff and the FAILs it answers, each with its criterion, its quote and what was wrong, plus any source it rests on. Nothing else. Each FAIL comes back HELD, NOT HELD or BROKE, and only HELD closes it. A failed figure also needs a new operator calculation. Once per run.
 - **Divergence stop.** If round two raises at least as many new FAILs as round one, stop and say whether the brief or the source set is wrong.
 - **Checkpoint** at 60 minutes from the first handoff or 1.2M evaluator output tokens: pause handoffs and ask the operator whether to continue, with the cost stated. Unattended, end as it stands and say so first.
 - **A blocked post never stays queued.** Tell the operator to remove the BLOCKED post from the schedule and request confirmation.
