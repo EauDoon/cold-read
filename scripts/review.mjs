@@ -427,6 +427,7 @@ const usage = `Usage:
   --numeric-evidence evidence.json enables that check and supplies the returned calculations.
   A discrepancy counts as received. Only assess reports a verdict. The receipt ID excludes calculations.
   --missing-templates returns blank forms keyed by outstanding lens for the coordinator.
+  With a numeric check it also returns numericTemplates for outstanding calculations only.
   Keep this report private. Share only the individual form and packet for each assigned reader.
 Options: packet/template/numeric-template/check-receipts/assess accept --expect-inputs INPUTS_ID from pin-inputs.
   For a routed brief, pass --request request.txt --expect-brief BRIEF_ID from pin-brief.
@@ -554,6 +555,12 @@ export function cli(argv) {
       const missingNumbers = frozen.rubric.criteria
         .filter((c) => c.numeric && !received.includes(c.id)).map((c) => c.id).sort();
       output.numeric = { received, missing: missingNumbers };
+      if (values["missing-templates"]) {
+        const { artifactId } = inputPin(frozen, artifact);
+        output.numericTemplates = frozen.rubric.criteria
+          .filter((c) => missingNumbers.includes(c.id))
+          .map(({ id }) => ({ criterion: id, artifactId, executionId: "", note: "", matchesArtifact: null }));
+      }
       if (missingNumbers.length) output.complete = false;
     }
     if (values["missing-templates"]) {
