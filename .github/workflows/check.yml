@@ -23,18 +23,12 @@ jobs:
       - run: npm test
       - run: npm run evals
 
-  # The guides promise Node 18 or newer on a POSIX filesystem.
-  compatibility:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, node: "18" }
-          - { os: macos-latest, node: "22" }
-    runs-on: ${{ matrix.os }}
+  # The guides promise Node 18 or newer. macos.yml covers macOS.
+  node18:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
+          node-version: "18"
       - run: node --test evals/*.test.mjs
