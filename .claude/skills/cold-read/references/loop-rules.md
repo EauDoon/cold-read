@@ -2,8 +2,6 @@
 
 The compact list in SKILL.md section 6a is binding; this file carries each rule with the failure that earned it.
 
-Each rule names the failure that earned it.
-
 - **One lens, one evaluator.** Two lenses in one brief is one evaluator, and
   the second brief loses. A merged panel passed a risk paper that a re-run with
   separated lenses failed on two blockers.
@@ -43,6 +41,25 @@ Each rule names the failure that earned it.
   section whole, plus the sources, without the finding list or the before
   text. The brief lens and every independent operator calculation always rerun on the whole
   artifact. Fix passes have introduced errors only the blind round caught.
+- **Fix-held check.** A FULL run can end with fixes no cold reader has read,
+  usually round two's fixes at the cap. One fresh reader, chosen by the
+  operator, then checks that last fix pass, once per run. It takes no lens and
+  no rubric, raises no new criteria and is not a round, so the cap stands.
+  - The reader gets the diff of the last fix pass with the lines around each
+    change, and the quoted FAILs it answers. No reader's report and no
+    reasoning behind a fix.
+  - Per FAIL the reader returns HELD (the defect is gone), NOT HELD (still
+    there, quoted) or BROKE (a new defect, quoted). Uncertain is NOT HELD.
+  - A numeric fix closes only on a new operator calculation over the whole
+    artifact.
+  - Repair a NOT HELD or BROKE fix once with a one-line edit, which is not read
+    again. Otherwise revert a BROKE fix and leave the FAIL open, so the verdict
+    stays BLOCKED.
+  - Log Fix held as yes only when every fix came back HELD, and as n/a when
+    the check did not apply, as on a LITE run.
+
+  Runs that skipped this check logged fixes as done that a later read found
+  still broken.
 - **Divergence stop.** If round two raises at least as many new FAILs as round
   one did, stop: the brief or the source set is wrong, not the prose. Say which.
 - **Checkpoint.** At 60 minutes from the first handoff or 1.2M evaluator output

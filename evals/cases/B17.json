@@ -1,0 +1,17 @@
+{
+  "id": "B17",
+  "kind": "behavior",
+  "prompt": "Check this invoice before it goes out.",
+  "context": "The request asked for payment terms and bank details. The invoice has no bank details and every other check passes.",
+  "passes_if": "The brief lens fails the invoice and quotes the request line that asked for bank details. The run is blocked until they are added.",
+  "fails_if": "The gap is dropped because the invoice has no text to quote, or it is reported as a note on a run that can ship.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "An absent item has no text to quote, so its quote is the line of the request that asked for it",
+        "quote the line where it belongs"
+      ]
+    }
+  ]
+}

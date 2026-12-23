@@ -42,7 +42,15 @@ When two cases use the same draft and rubric, `template --bind-case` adds `caseV
 
 The case CLI checks any supplied ID before saving or retrying a receipt. Adding `--bind-case` at import also rejects missing IDs. The same check applies to calculation records and corrections. Omit the flag for older records without an ID. The check leaves the blind packet and stored record format unchanged.
 
-When the reviewer returns findings, complete that lens's receipt file. Preserve its fingerprints, round, lens and assigned criterion IDs. Use a different opaque reader ID per lens and per round. Each finding needs a status of PASS, FAIL or UNCHECKED. A FAIL needs a verbatim artifact quote and a note. Include a note for numeric and unchecked findings. Then import each completed receipt.
+To brief a person or a fresh LLM session with one message, add `--prompt` to `handoff`. It prints the same packet as plain text with the reader instructions and the reply format, and records the handoff in the same way. Save the reader's JSON reply and let `template` fill the receipt. Nothing is recorded until you import it.
+
+```sh
+node scripts/case.mjs handoff --case "$case_dir" --lens evidence --prompt > "$work/evidence-prompt.txt"
+node scripts/case.mjs template --case "$case_dir" --lens evidence --bind-case \
+  --reply "$work/evidence-reply.json" --reader ReaderA > "$work/evidence-receipt.json"
+```
+
+When the reviewer returns findings, complete that lens's receipt file. Preserve its fingerprints, round, lens and assigned criterion IDs. Use a different opaque reader ID per lens and per round. Each finding needs a status of PASS, FAIL or UNCHECKED. A FAIL needs a verbatim artifact quote and a note. For a requested item that is absent, the brief reader [quotes the request](README.md#record-something-the-draft-leaves-out) instead. Use this CLI version or newer to replay a case with such a finding. Include a note for numeric and unchecked findings. Then import each completed receipt.
 
 ```sh
 node scripts/case.mjs receipt --case "$case_dir" --file "$work/evidence-receipt.json" --bind-case
@@ -100,6 +108,8 @@ node scripts/case.mjs assess --case "$case_dir" > "$work/assessment.json"
 Preview can be rerun while work is pending. Assessment finalizes the round when all receipts and required paid numeric evidence are present. Both return exit 2 for a valid BLOCKED report and exit 1 for invalid input or an unmet command precondition. In a [replacement case](replacement.md), a returned report also exits 2 if any planned change still needs a passing finding or a matching calculation. Check `releaseBlockedByReplacement` alongside the verdict in the JSON. A finalized round stops accepting new findings.
 
 A finalized FULL first round can start a revision when a reader quotes a failure or an operator records a calculation that differs from the artifact. Each disputed numeric criterion carries into the revised round even if every reader passed it. Recompute it on the revised artifact with a fresh execution ID. The new assessment lists required, fixed and unresolved criteria under `numericRegression`. A missing recompute blocks finalization. A second mismatch produces a BLOCKED report. Keep the first-round report and apply the fix to a new draft. Run `version` with the revised file. All handoffs, receipts and numeric evidence for round two must concern its new fingerprint. Assign fresh readers. Inspect prior versions by round number. The case allows one LITE round or two FULL rounds.
+
+A blocked LITE case has no revision. Close it on hold and review the fixed draft in a new case. Use a FULL rubric there when more than three findings failed or a fix needs more than one line, as the skill's LITE fix ceiling says. The fix-held check on fixes made after round two also runs outside the case. The case keeps its blocked report, so open a new case if you need a sealed release of the fixed draft.
 
 Give every round-two calculation a fresh execution ID, even if the only change was a date or wording. The case checks new records and corrections against all first-round IDs, including superseded ones, ignoring letter case. A reused ID exits 1 and leaves the journal unchanged.
 
@@ -333,7 +343,7 @@ Use this workflow when an accepted receipt needs a second look on the **same dra
    }
    ```
 
-   A FAIL requires a verbatim draft quote and a note. Include a note for UNCHECKED and for numeric findings, even a numeric PASS. Omit `quote` for PASS and UNCHECKED. For a nonnumeric PASS, fill in the note or remove that field. Before returning the reply, check both files locally.
+   A FAIL requires a verbatim draft quote and a note. On the brief lens, quote the request for an item that is absent. Include a note for UNCHECKED and for numeric findings, even a numeric PASS. Omit `quote` for PASS and UNCHECKED. For a nonnumeric PASS, fill in the note or remove that field. Before returning the reply, check both files locally.
 
    ```sh
    node scripts/review.mjs check-finding-reply --file recheck.json --reply reader-reply.json

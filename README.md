@@ -107,7 +107,7 @@ A reader who watched the draft take shape can miss the same mistake as the write
 
 ## Evals and checks
 
-The [evaluation cases](evals/README.md) show examples of when the review should run and how to judge the result. For a review record you can keep, the [offline workbench](review/README.md) supports [case files](review/cases.md), [rechecking one finding](review/cases.md#ask-the-original-reader-to-reassess-one-finding), [recovery](review/recovery.md), [reconciling reviews](review/reconciliation.md), [delivery](review/delivery.md), [withdrawal](review/withdrawal.md) and [replacement](review/replacement.md).
+The [evaluation cases](evals/README.md) show examples of when the review should run and how to judge the result. The [offline workbench](review/README.md) writes [one message per reader](review/README.md#send-a-reader-one-message) and turns each reply into a checked receipt. For a review record you can keep, it supports [case files](review/cases.md), [rechecking one finding](review/cases.md#ask-the-original-reader-to-reassess-one-finding), [recovery](review/recovery.md), [reconciling reviews](review/reconciliation.md), [delivery](review/delivery.md), [withdrawal](review/withdrawal.md) and [replacement](review/replacement.md).
 
 <details>
 <summary><b>Files and folders</b></summary>
@@ -125,11 +125,14 @@ The [evaluation cases](evals/README.md) show examples of when the review should 
 └── workflows/check.yml   # check script, unit tests, and evals on main and pull requests
 evals/
 ├── README.md             # every case, with how to grade a live run
-├── cases/                # B1 to B16 behavior and T1 to T8 trigger cases as JSON
+├── cases/                # B1 to B20 behavior and T1 to T8 trigger cases as JSON
 ├── runner.mjs            # npm run evals: checks each case's pinned sentences
-├── runner.test.mjs       # runner tests and the removal test for every case
-└── page.test.mjs         # static tests for the explainer page in docs/
+└── *.test.mjs            # npm test: runner, explainer page and every workbench command
+review/                   # guides for the offline workbench, with an example rubric
 scripts/
+├── review.mjs            # rubric, reader prompts, receipts and verdicts from plain files
+├── case.mjs              # the same review kept in a private journal
+├── delivery.mjs, replacement.mjs, recovery.mjs, reconcile.mjs
 ├── check_skill.py        # frontmatter, references, loop rules, dashes, private strings, links
 └── test_check_skill.py   # unit tests for check_skill.py
 docs/                     # the 3D explainer page (three.js bundled, no CDN)

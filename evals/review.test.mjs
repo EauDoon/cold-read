@@ -337,7 +337,7 @@ test("freeze checks tier, cardinality, duplicated rules and distinct lenses", ()
   assert.throws(() => freeze({ ...full, criteria: [criteria[0], criteria[0], criteria[1]] }), /IDs/);
   assert.throws(() => freeze({ ...full, criteria: [criteria[0], { ...criteria[0], id: "number" }, criteria[1]] }), /rules/);
   assert.throws(() => freeze({ ...full, tier: "DELTA" }), /manual/);
-  assert.throws(() => freeze({ ...full, tier: "LITE", lenses: ["all"] }), /paid arithmetic/);
+  assert.throws(() => freeze({ ...full, tier: "LITE", lenses: ["all"], criteria: criteria.slice(1).concat({ id: "x", rule: "x" }) }), /numeric criterion/);
   const lite = freeze({ tier: "LITE", criteria, lenses: ["all"] });
   assert.throws(() => packet(lite, artifact, 2, "all"), /round/);
 });
