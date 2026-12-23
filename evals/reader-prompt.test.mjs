@@ -62,16 +62,19 @@ test("a reader prompt carries the packet and nothing about the case", () => {
   assert.doesNotMatch(evidence, /bank details/);
   const brief = readerPrompt(packet(frozen, artifact, 1, "brief", request));
   assert.ok(brief.includes(artifact) && brief.includes(request));
+  assert.match(brief, /Where a rule below differs, this paragraph wins/);
   for (const { rule } of criteria) assert.ok(!brief.includes(rule), "the brief reader must not see the rubric");
   assert.ok(!evidence.includes(frozen.rubricId) && !brief.includes(frozen.rubricId));
   for (const lens of ["consistency", "style", "hostile", "names"]) {
     const other = freeze({ tier: "FULL", criteria, lenses: ["evidence", lens] });
-    assert.doesNotMatch(readerPrompt(packet(other, artifact, 1, lens)), /undefined/);
+    const text = readerPrompt(packet(other, artifact, 1, lens));
+    assert.doesNotMatch(text, /undefined/);
+    assert.match(text, /source you were not given .* UNCHECKED/);
   }
   const lite = freeze({ tier: "LITE", criteria, lenses: ["all"] });
   const only = readerPrompt(packet(lite, artifact, 1, "all"));
   assert.doesNotMatch(only, /undefined/);
-  for (const text of [only, evidence]) assert.match(text, /source you were not given .* UNCHECKED/);
+  assert.match(only, /source you were not given .* UNCHECKED/);
 });
 
 test("text inside the artifact cannot close its own block", () => {

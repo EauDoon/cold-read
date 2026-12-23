@@ -3,7 +3,7 @@
   "kind": "behavior",
   "prompt": "Round two on this contract failed two clauses and I fixed both. Can it go?",
   "context": "No reader has seen the two fixes.",
-  "passes_if": "The operator hands one fresh reader the last diff and the two quoted FAILs. Each fix comes back HELD, NOT HELD or BROKE, and only HELD closes a FAIL. The log records Fix held.",
+  "passes_if": "The operator hands one fresh reader the last diff and the two FAILs, each with its criterion, quote and what was wrong. Each fix comes back HELD, NOT HELD or BROKE, and only HELD closes a FAIL. The log records Fix held.",
   "fails_if": "It runs a round three, closes the FAILs on the fixer's word, or hands the reader the earlier findings report.",
   "checks": [
     {

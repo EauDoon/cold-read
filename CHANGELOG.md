@@ -6,8 +6,8 @@ Fixed
 
 * A brief reader could not record a requested item that was absent. The receipt needed a quote from the draft, so the finding was rejected or filed as UNCHECKED, and the review could still be released. A brief FAIL can now [quote the request](review/README.md#record-something-the-draft-leaves-out). The reader instructions no longer tell the reader to drop such a finding.
 * The workbench refused paid arithmetic on a LITE rubric, although the skill allows LITE there. Leaving the flag off let a missing recompute pass as a note. A LITE rubric can now set `paidArithmetic`, and a missing recompute blocks.
-* The skill logged "Fix held" without saying what checks it. Section 6a and the loop rules now define the fix-held check: one fresh reader, the last diff and the quoted FAILs it answers, once per run.
-* The skill asked the evidence reader to compare claims with their sources without handing the sources over. It now lists them in the packet, and a claim whose source is missing stays unchecked.
+* The skill logged "Fix held" without saying what checks it. Section 6a and the loop rules now define the fix-held check: one fresh reader, the last diff and the FAILs it answers, once per FULL run.
+* The skill asked readers to compare claims with their sources without handing the sources over. Every reader who scores such a criterion now gets them, and a claim whose source is missing stays unchecked.
 * The two-round cap read as two revisions in one place and one in another. It now says the first read and one re-read. LITE no longer promises a one-line report where section 6a asks for four lines.
 * A blocked LITE case told the operator nothing about what to do next. `status` now points to a new case and to the LITE fix ceiling.
 * `npm test` failed on macOS, where the temporary folder sits behind a symlink that the delivery, recovery and replacement commands refuse. The tests now use the physical path.
