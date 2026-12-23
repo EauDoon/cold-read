@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign, verify as verifySignature } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, truncateSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -22,7 +22,7 @@ function invoke(program, command, args, code = 0) {
 }
 
 function sealedPair(t) {
-  const root = mkdtempSync(join(tmpdir(), "cold-evidence-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "cold-evidence-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const path = (name) => join(root, name);
   const put = (name, value) => {

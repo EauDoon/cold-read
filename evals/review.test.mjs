@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, truncateSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, truncateSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -27,7 +27,7 @@ const run = (changes = {}) => assess({ frozen, artifact, round: 1, receipts: suc
   ...changes });
 
 test("assess accepts separate returned receipts with the same verdict as the combined array", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-separate-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-separate-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -63,7 +63,7 @@ test("assess accepts separate returned receipts with the same verdict as the com
 });
 
 test("assess errors identify receipt positions in file and array order", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-positions-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-positions-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -97,7 +97,7 @@ test("assess errors identify receipt positions in file and array order", (t) => 
 });
 
 test("blind intake checks every receipt and lists missing lenses without a verdict", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "review-intake-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "review-intake-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -132,7 +132,7 @@ test("blind intake checks every receipt and lists missing lenses without a verdi
 });
 
 test("blind receipt pins catch late corrections before assessment across file formats", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "review-pin-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "review-pin-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -178,7 +178,7 @@ test("blind receipt pins catch late corrections before assessment across file fo
 });
 
 test("blind intake counts independent calculations without revealing their results", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "check-numbers-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "check-numbers-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -212,7 +212,7 @@ test("blind intake counts independent calculations without revealing their resul
 });
 
 test("intake returns separate blank coordinator forms for missing lenses only", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "check-missing-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "check-missing-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -243,7 +243,7 @@ test("intake returns separate blank coordinator forms for missing lenses only", 
 });
 
 test("numeric-template prepares a pinned evidence array without making operator decisions", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "review-numbers-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "review-numbers-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const run = (command, ...args) => spawnSync(process.execPath, [cli, command,
@@ -294,7 +294,7 @@ test("numeric-template prepares a pinned evidence array without making operator 
 });
 
 test("assess identifies numeric evidence rows in supplied order", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-numbers-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-numbers-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -396,7 +396,7 @@ test("numeric records and all non-brief receipts are needed for paid arithmetic"
 });
 
 test("a stateless operator can block an incorrect total and explicitly recheck its revision", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-calculation-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-calculation-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
@@ -494,7 +494,7 @@ test("clearing one operator discrepancy leaves the other one open on an unpaid r
 });
 
 test("a quoted failure also requires fresh calculations when the total had matched", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-quoted-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-quoted-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const save = (name, data) => writeFileSync(join(dir, name), JSON.stringify(data));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
@@ -574,7 +574,7 @@ test("round two demands real revision and fresh distinct reader IDs", () => {
 });
 
 test("installed-style CLI pipeline refuses malformed input and disambiguates exit codes", () => {
-  const tmp = mkdtempSync(join(tmpdir(), "cold-read-review-"));
+  const tmp = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-review-"));
   const cliPath = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const invoke = (...args) => spawnSync(process.execPath, [cliPath, ...args], { cwd: tmp, encoding: "utf-8" });
   try {
@@ -620,7 +620,7 @@ test("installed-style CLI pipeline refuses malformed input and disambiguates exi
 });
 
 test("the coordinator can pin the exact inputs before preparing or assessing a handoff", () => {
-  const tmp = mkdtempSync(join(tmpdir(), "cold-read-pin-"));
+  const tmp = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-pin-"));
   const cliPath = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const invoke = (...args) => spawnSync(process.execPath, [cliPath, ...args], { cwd: tmp, encoding: "utf8" });
   const save = (name, value) => writeFileSync(join(tmp, name), value);
@@ -700,7 +700,7 @@ test("the coordinator can pin the exact inputs before preparing or assessing a h
 });
 
 test("a full-size rubric survives freeze, handoff and assessment without editing the frozen file", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-frozen-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-frozen-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const limit = 5 * 1024 * 1024;
@@ -743,7 +743,7 @@ test("a full-size rubric survives freeze, handoff and assessment without editing
 });
 
 test("a full first-round report assembled from separate receipts can be used intact in round two", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-prior-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-prior-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const cli = fileURLToPath(new URL("../scripts/review.mjs", import.meta.url));
   const save = (name, value) => writeFileSync(join(dir, name), typeof value === "string" ? value : JSON.stringify(value));

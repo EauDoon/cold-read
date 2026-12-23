@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,7 +33,7 @@ const fill = (lens, reader, findings, text = artifact, round = 1) =>
 const numbers = (text, executionId) => [{ criterion: "sum", artifactId: hash(text), executionId, note: "Added the rows", matchesArtifact: true }];
 
 function folder(t) {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-prompt-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-prompt-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const save = (name, value) => writeFileSync(join(dir, name), typeof value === "string" ? value : JSON.stringify(value));
   const run = (name, args, code = 0) => {
@@ -69,7 +69,9 @@ test("a reader prompt carries the packet and nothing about the case", () => {
     assert.doesNotMatch(readerPrompt(packet(other, artifact, 1, lens)), /undefined/);
   }
   const lite = freeze({ tier: "LITE", criteria, lenses: ["all"] });
-  assert.doesNotMatch(readerPrompt(packet(lite, artifact, 1, "all")), /undefined/);
+  const only = readerPrompt(packet(lite, artifact, 1, "all"));
+  assert.doesNotMatch(only, /undefined/);
+  for (const text of [only, evidence]) assert.match(text, /source you were not given .* UNCHECKED/);
 });
 
 test("text inside the artifact cannot close its own block", () => {
@@ -78,6 +80,7 @@ test("text inside the artifact cannot close its own block", () => {
   const end = "===== END ARTIFACT " + hash(hostile) + " =====";
   assert.equal(text.split(end).length, 2);
   assert.ok(text.endsWith("\n" + end));
+  assert.match(text, /ends only at the END line with the same digest as its BEGIN line/);
   assert.equal(text.split("===== BEGIN ARTIFACT " + hash(hostile) + " =====\n")[1].slice(0, hostile.length), hostile);
 });
 
@@ -133,6 +136,14 @@ test("a reply is read as bare JSON or inside one code fence, and errors name the
   assert.throws(() => fill("evidence", "ReaderA", [{ criterion: "sum", status: "PASS" }, ...passing.slice(1)]), /finding sum: .*note/);
   assert.throws(() => fill("evidence", "ReaderA", { findings: passing }), /JSON array/);
   assert.throws(() => fill("evidence", "Reader A", passing), /reader ID/);
+});
+
+test("a quote across a line break matches a draft with CRLF endings and keeps its bytes", () => {
+  const text = artifact.replaceAll("\n", "\r\n");
+  const failing = (quote) => [passing[0], { criterion: "terms", status: "FAIL", quote, note: "From when?" }, passing[2]];
+  const receipt = fill("evidence", "ReaderA", failing("Total: 200 USD\nTerms: 30 days"), text);
+  assert.equal(receipt.findings[1].quote, "Total: 200 USD\r\nTerms: 30 days");
+  assert.throws(() => fill("evidence", "ReaderA", failing("Total: 200 USD\nTerms: 31 days"), text), /finding terms/);
 });
 
 test("a reassessed brief finding may quote the request too", () => {

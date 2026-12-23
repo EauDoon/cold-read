@@ -145,8 +145,8 @@ the findings. A non-brief reader receives:
 - The exact artifact under review, so no part of the making leaks in.
 - The full rubric.
 - One assigned lens, named. Every evaluator reports on all criteria but owns two.
-- For the evidence lens, the sources the claims rest on. A source the reader was
-  not given leaves its claims unchecked, never passed.
+- For the evidence lens and the single LITE reader, the sources the claims rest
+  on. A source the reader was not given leaves its claims unchecked, never passed.
 
 Lens diversity beats evaluator count. Three readers with the same lens vote on
 the same blind spot. Standard lenses: evidence and citation binding, internal

@@ -52,9 +52,9 @@ The compact list in SKILL.md section 6a is binding; this file carries each rule 
     there, quoted) or BROKE (a new defect, quoted). Uncertain is NOT HELD.
   - A numeric fix closes only on a new operator calculation over the whole
     artifact.
-  - Repair a NOT HELD or BROKE fix once with a one-line edit, which is not read
-    again. Otherwise revert a BROKE fix and leave the FAIL open, so the verdict
-    stays BLOCKED.
+  - A NOT HELD or BROKE fix leaves its FAIL open and the verdict BLOCKED. Revert
+    a BROKE fix. The operator may still edit the line, but nobody has read that
+    edit, so report it under Changed and keep the FAIL open.
   - Log Fix held as yes only when every fix came back HELD, and as n/a when
     the check did not apply, as on a LITE run.
 

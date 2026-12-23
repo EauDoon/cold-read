@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -23,7 +23,7 @@ function call(dir, verb, args = [], code = 0) {
 }
 
 function sandbox(t) {
-  const root = mkdtempSync(join(tmpdir(), "cold-finding-recheck-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "cold-finding-recheck-"));
   t.after(() => rmSync(root, {recursive:true, force:true}));
   function file(name, data) {
     const path = join(root, name);

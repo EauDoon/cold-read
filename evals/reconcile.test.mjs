@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, statSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -24,7 +24,7 @@ function call(cli, args, expected = 0) {
 }
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), "cold-comparison-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "cold-comparison-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const path = (name) => join(root, name);
   function file(name, value) {
