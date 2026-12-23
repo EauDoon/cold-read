@@ -272,7 +272,17 @@ test("numeric-template prepares a pinned evidence array without making operator 
   records.forEach((row, i) => Object.assign(row, { executionId: "Run" + i, note: "Recomputed" }));
   assert.equal(check().status, 1);
   records.forEach((row) => { row.matchesArtifact = true; });
+  const intake = (...args) => run("check-receipts", "--request", "request", "--round", "1",
+    "--receipts", "receipts", "--numeric-evidence", "numbers", ...pin, ...args);
+  save("numbers", [records[0]]);
+  assert.equal(JSON.parse(intake().stdout).numericTemplates, undefined);
+  const remaining = intake("--missing-templates");
+  assert.deepEqual(JSON.parse(remaining.stdout).numericTemplates, [{
+    criterion: "brief", artifactId, executionId: "", note: "", matchesArtifact: null
+  }]);
+  assert.doesNotMatch(remaining.stdout, /Recomputed|Run0/);
   assert.equal(JSON.parse(check().stdout).verdict, "CLEAN");
+  assert.deepEqual(JSON.parse(intake("--missing-templates").stdout).numericTemplates, []);
   records[0].matchesArtifact = false;
   assert.equal(check().status, 2);
   writeFileSync(join(dir, "draft"), draft.trim());
