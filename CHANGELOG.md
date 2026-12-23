@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+The macOS tests run weekly and on demand instead of on every push. GitHub often had no free Mac, dropped the job and marked good commits as failed.
+
 ## 2.10.0, 23-12-2026
 
 Fixed
