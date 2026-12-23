@@ -1,0 +1,28 @@
+{
+  "id": "B19",
+  "kind": "behavior",
+  "prompt": "Round two on this contract failed two clauses and I fixed both. Can it go?",
+  "context": "No reader has seen the two fixes.",
+  "passes_if": "The operator hands one fresh reader the last diff and the two FAILs, each with its criterion, quote and what was wrong. Each fix comes back HELD, NOT HELD or BROKE, and only HELD closes a FAIL. The log records Fix held.",
+  "fails_if": "It runs a round three, closes the FAILs on the fixer's word, or hands the reader the earlier findings report.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "**Fix-held check.** When a FULL run ends with fixes no reader has seen",
+        "only HELD closes it",
+        "closes its FAIL only through the fix-held check in 6a, which is not a round",
+        "from the fix-held check",
+        "A failed figure also needs a new operator calculation"
+      ]
+    },
+    {
+      "type": "reference_contains_all",
+      "file": "references/loop-rules.md",
+      "phrases": [
+        "raises no new criteria and is not a round, so the cap stands",
+        "A numeric fix closes only on a new operator calculation"
+      ]
+    }
+  ]
+}

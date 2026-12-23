@@ -43,7 +43,7 @@ function basis(prior, changes, evidence) {
 }
 
 function run([command, ...args]) {
-  if (!command || command === "--help") return usage;
+  if (!command || command === "--help" || command === "-h") return usage;
   requireCase(["start","verify"].includes(command), "unknown command (see --help)");
   const required = ["prior","prior-tip","case","evidence", ...(command === "start" ? ["plan"] : ["case-tip"])];
   const keys = [...required, ...(command === "verify" ? ["expect-proof"] : [])];

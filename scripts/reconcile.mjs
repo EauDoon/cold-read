@@ -98,7 +98,7 @@ function followup(command, values, record) {
 }
 
 function run([command, ...args]) {
-  if (!command || command === "--help") return help;
+  if (!command || command === "--help" || command === "-h") return help;
   requireCase(Object.hasOwn(commands, command), "unknown command; see --help");
   const options = Object.fromEntries(commands[command].map((k) => [k, { type: "string" }]));
   const { values, tokens } = parseArgs({ args, options, tokens: true });

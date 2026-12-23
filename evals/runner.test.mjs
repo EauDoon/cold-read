@@ -3,7 +3,7 @@
 // so a green suite cannot survive a deleted instruction.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,7 +100,7 @@ test("description checks read the description, not the body", () => {
 });
 
 test("a case file that is not valid JSON is reported by name, not thrown", () => {
-  const dir = mkdtempSync(join(tmpdir(), "cold-read-cases-"));
+  const dir = mkdtempSync(join(realpathSync(tmpdir()), "cold-read-cases-"));
   try {
     writeFileSync(join(dir, "B1.json"), '{"id":"B1","kind":"behavior",}');
     const loaded = loadCases(dir);

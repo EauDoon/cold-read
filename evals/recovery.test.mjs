@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -12,7 +12,7 @@ const lenses = ["evidence", "brief"];
 const request = "Check the line items privately.";
 
 function openReview(t) {
-  const root = mkdtempSync(join(tmpdir(), "cold-case-recovery-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "cold-case-recovery-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, "case");
   function input(name, value) {

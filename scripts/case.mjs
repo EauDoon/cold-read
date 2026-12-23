@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { recoveryOutput } from "./recovery-model.mjs";
 import { parseArgs } from "node:util";
-import { parseInputJson } from "./review.mjs";
+import { briefNote, fillTemplate, parseInputJson, parseReply, readerPrompt } from "./review.mjs";
 import { append, applyWithdrawal, backup, loadCase, openCase, readBytes, readText, restore, writeNew } from "./case-store.mjs";
 import { answeredFindings, checkRevisionWrite, current, equal, exportLedger, findingPacket, handoff, hasNumericBrief, hash, needsUpgrade, preview, records, requireCase, summary, transition } from "./case-model.mjs";
 
@@ -11,7 +11,7 @@ const recordLimit = 5 * 1024 * 1024;
 const correctionLimit = recordLimit + 4096;
 
 const commands = {
-  init: ["rubric", "request"], version: ["artifact"], handoff: ["lens"], template: ["lens", "bind-case"],
+  init: ["rubric", "request"], version: ["artifact"], handoff: ["lens", "prompt"], template: ["lens", "bind-case", "reply", "reader"],
   "recover-draft": ["round", "out"],
   "recover-input": ["input", "out"],
   "receipt-set": ["receipt"],
@@ -33,8 +33,8 @@ const commands = {
 const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   init --case NEW --rubric FILE [--request FILE]
   version --case DIR --artifact FILE
-  handoff --case DIR --lens LENS
-  template --case DIR --lens LENS [--bind-case]
+  handoff --case DIR --lens LENS [--prompt] (with --prompt, plain text with reader instructions to paste into a fresh session)
+  template --case DIR --lens LENS [--bind-case] [--reply FILE --reader ID] (with a reply, fill and check the receipt without recording it)
   evidence-template --case DIR --criterion ID
   receipt-set --case DIR --receipt FILE --receipt FILE [...] (record bound receipts together)
   evidence-set --case DIR --evidence FILE --evidence FILE [...] (record bound calculations together)
@@ -67,10 +67,10 @@ Repeat --receipt for receipt-set or --evidence for evidence-set. Supply each oth
 Private outputs: handoff contains the draft, inspect contains all original round evidence.`;
 
 function run([command, ...args]) {
-  if (!command || command === "--help") return usage;
+  if (!command || command === "--help" || command === "-h") return usage;
   requireCase(Object.hasOwn(commands, command), "unknown command; see --help");
   const keys = ["case", ...commands[command], ...(command === "init" ? [] : ["expect-tip"])];
-  const options = Object.fromEntries(keys.map((k) => [k, { type: ["bind-case", "pin-reply"].includes(k) ? "boolean" : "string", multiple: k === "receipt" || k === "evidence" }]));
+  const options = Object.fromEntries(keys.map((k) => [k, { type: ["bind-case", "pin-reply", "prompt"].includes(k) ? "boolean" : "string", multiple: k === "receipt" || k === "evidence" }]));
   const { values, tokens } = parseArgs({ args, options, tokens: true });
   const seen = new Set();
   for (const token of tokens) {
@@ -354,10 +354,14 @@ function run([command, ...args]) {
       const lens = required("lens");
       const v = current(state);
       requireCase(!v.report && !state.closure, "round already finalized");
-      const output = handoff(state, lens, command === "template");
+      let output = handoff(state, lens, command === "template");
+      if (values.reply !== undefined || values.reader !== undefined) {
+        output = fillTemplate(output, required("reader"), parseReply(readText(required("reply"))), v.artifact, state.frozen,
+          lens === "brief" ? state.request : undefined);
+      }
       if (values["bind-case"]) output.caseVersionId = versionId();
       if (command === "handoff" && !v.dispatched.includes(lens)) save("dispatch", { lens });
-      return output;
+      return values.prompt ? readerPrompt(output) : output;
     }
     case "evidence-template": {
       const criterion = required("criterion");
@@ -416,6 +420,7 @@ function run([command, ...args]) {
       const status = summary(state);
       const outstanding = state.closure ? 0 : (status.pendingRechecks?.length ?? 0);
       return { reportId: hash(JSON.stringify(report)), report, finalized: Boolean(current(state).report),
+        ...briefNote(current(state).receipts),
         ...(state.withdrawal ? { decision: "withdrawn", withdrawalTip: state.withdrawal.withdrawalTip } : {}),
         ...(status.staleCalculations ? { releaseBlockedByCalculations: status.staleCalculations } : {}),
         ...(status.releaseBlockedByReplacement ? { releaseBlockedByReplacement: status.releaseBlockedByReplacement } : {}),

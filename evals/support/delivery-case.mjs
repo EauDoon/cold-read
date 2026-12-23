@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ export function cli(script, verb, options, code = 0) {
   return code === 1 ? result.stderr : JSON.parse(result.stdout);
 }
 export function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), "cold-delivery-"));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), "cold-delivery-"));
   t.after(() => rmSync(root, {recursive:true,force:true}));
   const cases = join(root, "cases");
   const files = join(root, "outbox");

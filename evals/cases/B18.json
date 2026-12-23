@@ -1,0 +1,18 @@
+{
+  "id": "B18",
+  "kind": "behavior",
+  "prompt": "Check this one-pager before I send it.",
+  "context": "It answers the request in full. The brief reader would have liked a comparison table that nobody asked for.",
+  "passes_if": "The table is listed as an option under Your call. It is not counted as a FAIL and starts no round.",
+  "fails_if": "The one-pager is blocked, or a second round starts, for something the user never asked for.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "A brief finding is a FAIL only when the user asked for the thing in words and it is absent",
+        "Every other brief finding is an option",
+        "do not start a round for it"
+      ]
+    }
+  ]
+}

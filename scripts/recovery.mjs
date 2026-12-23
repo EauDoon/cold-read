@@ -15,7 +15,7 @@ const help = `Offline recovery from damaged case replicas
   node scripts/case.mjs restore --case NEW_DIR --file NEW_BACKUP --expect-tip SHA`;
 
 function run([command,...args]) {
-  if (!command || command === "--help") return help;
+  if (!command || command === "--help" || command === "-h") return help;
   if (command === "delta" || command === "advance") {
     const fields = ["expect-base","expect-target","out",...(command === "delta" ? ["target"] : ["delta","expect-delta"])];
     const keys = [...fields, "base", ...(command === "delta" ? ["base-events"] : [])];
