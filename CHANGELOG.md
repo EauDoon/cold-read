@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.10.0, 23-12-2026
 
 Fixed
 
@@ -10,7 +10,7 @@ Fixed
 * The skill asked readers to compare claims with their sources without handing the sources over. Every reader who scores such a criterion now gets them, and a claim whose source is missing stays unchecked.
 * The two-round cap read as two revisions in one place and one in another. It now says the first read and one re-read. LITE no longer promises a one-line report where section 6a asks for four lines.
 * A blocked LITE case told the operator nothing about what to do next. `status` now points to a new case and to the LITE fix ceiling.
-* `npm test` failed on macOS, where the temporary folder sits behind a symlink that the delivery, recovery and replacement commands refuse. The tests now use the physical path.
+* `npm test` failed on macOS, where the temporary folder sits behind a symlink that the delivery, recovery and replacement commands refuse. The tests now use the physical path. The reconcile test also used folder names that differ only by case, which a Mac treats as one folder.
 * `delivery.mjs` with no arguments, and `-h` on every CLI except `review.mjs`, exited 1. All of them print their usage.
 
 Added
