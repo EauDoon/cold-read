@@ -15,7 +15,7 @@ const commands = {
 };
 
 function run([verb, ...args]) {
-  if (verb === "--help" && !args.length) { console.log(usage); return; }
+  if (!verb || ((verb === "--help" || verb === "-h") && !args.length)) { console.log(usage); return; }
   requireCase(Object.hasOwn(commands, verb), "unknown delivery command (use --help)");
   const opts = new Map();
   const keys = commands[verb];

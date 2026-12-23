@@ -492,6 +492,7 @@ export function summary(state) {
     else if (replacement.length) next = "resolve the outstanding replacement checks or close on hold";
     else if (v.report.verdict === "BLOCKED" || pendingReceipt.length) {
       next = "resolve the block on this draft or close on hold (no revisions available for this assessment)";
+      if (state.frozen.rubric.tier === "LITE") next += ". Review a fixed draft in a new case, FULL if more than three findings failed or a fix needs more than one line";
     } else {
       availableDecisions.push("release");
       next = v.report.verdict === "CLEAN" ? "release or close on hold" : "acknowledge notes to release or close on hold";

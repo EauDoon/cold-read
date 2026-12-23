@@ -21,6 +21,33 @@ node scripts/review.mjs template --frozen frozen.json --artifact draft.md --roun
 
 Reader packets and coordinator receipt templates are intentionally separate. Ask the reviewer for PASS, FAIL, or UNCHECKED per criterion (or one overall brief finding for the brief lens), then fill the template. When generating a brief receipt template, pass the same `--request request.txt` as for the brief packet. Set a fresh opaque `reader` ID, keep the IDs and exact artifact bytes unchanged, supply the verbatim artifact `quote` for each FAIL, and record a `note` for every FAIL, UNCHECKED, and numeric finding. Keep each completed receipt file for assessment. Missing receipts remain visible in the verdict.
 
+If a criterion rests on a source, hand that source over with the packet. The packet does not carry it, and a reader who cannot open it should return UNCHECKED.
+
+### Send a reader one message
+
+The JSON packet holds the inputs and no instructions. To brief a person or a fresh LLM session, add `--prompt` to `packet`. The output is one plain text message with the reader instructions from the skill, the assigned lens, the criteria or the brief questions, the reply format and the exact artifact between marked lines. It adds no fingerprint of your rubric, no reader ID and no earlier finding.
+
+```bash
+node scripts/review.mjs packet --frozen frozen.json --artifact draft.md --round 1 --lens evidence --prompt > evidence-prompt.txt
+```
+
+Inspect the message, then paste it into a session you choose. The reader answers with a JSON array. Save that answer as it is, with or without a code fence around it, and let `template` fill the receipt.
+
+```bash
+node scripts/review.mjs template --frozen frozen.json --artifact draft.md --round 1 --lens evidence \
+  --reply evidence-reply.json --reader ReaderA > evidence-receipt.json
+```
+
+The command checks the reply before it prints a receipt. A missing criterion, an altered quote or a missing note exits 1 and names the finding. Ask the reader to repair it. Do not rewrite the finding yourself.
+
+### Record something the draft leaves out
+
+The brief reader compares the draft with the request, so a requested item can be absent. Quote the line of the request that asked for it. The report marks that failure with `quotedFrom: "request"` and it blocks like any other. Other lenses quote the draft only. For a criterion that needs something to be present, quote the line where it belongs.
+
+A brief FAIL means the request asked for the item in words and it is absent, or the draft answers a different question. Record any other point as a PASS with the point in `note`. The full report repeats it as `briefNote`, so you can list it as an open decision. It never changes the verdict, and the ledger omits it.
+
+Reports and receipts that use `quotedFrom` or `briefNote` need this version of the CLI or newer.
+
 ## Pin the draft before handoff
 
 When the draft is ready, record its identity together with the frozen rubric. Keep the returned `inputsId` in your review log before handing the work to another operator.
@@ -116,7 +143,7 @@ Use one `--receipt` per completed file, in any order. For an existing JSON array
 
 If a receipt fails validation, count from 1 in the supplied file list or JSON array. For example, `receipt 3: duplicate receipt lens with receipt 1` points to the third and first inputs, regardless of rubric order. Correct the affected input and rerun the full assessment.
 
-Exit 1 means invalid input, exit 2 means BLOCKED, and exit 0 means CLEAN or PASS WITH NOTES. Add `--require-clean` to return exit 2 for PASS WITH NOTES too. Check the verdict before any delivery. A single quoted failure blocks; a missing numeric recompute also blocks paid arithmetic. For other work it remains explicitly unchecked.
+Exit 1 means invalid input, exit 2 means BLOCKED, and exit 0 means CLEAN or PASS WITH NOTES. Add `--require-clean` to return exit 2 for PASS WITH NOTES too. Check the verdict before any delivery. A single quoted failure blocks; a missing numeric recompute also blocks paid arithmetic, in LITE and in FULL. For other work it remains explicitly unchecked.
 
 For FULL round two, rerun against changed artifact bytes with `--round 2 --prior report.json`, different reader IDs, and a fresh recompute. The full report shows newly failing lens/criterion pairs and fixes only when the new receipt explicitly passes them. A previously failed check remains blocking if the new reader did not pass it or is missing. The workflow accepts no third round. The v2 format adds brief binding and does not accept earlier workbench receipts or verdicts; regenerate the templates and assess again against the preserved originals. DELTA eligibility, independence, the correctness of recomputes, out-of-band decisions and whether only necessary revisions were made still need human judgment.
 
