@@ -145,8 +145,9 @@ the findings. A non-brief reader receives:
 - The exact artifact under review, so no part of the making leaks in.
 - The full rubric.
 - One assigned lens, named. Every evaluator reports on all criteria but owns two.
-- For the evidence lens and the single LITE reader, the sources the claims rest
-  on. A source the reader was not given leaves its claims unchecked, never passed.
+- The sources, when a criterion rests on one. Every reader scores that criterion,
+  so every reader needs them. A source the reader was not given leaves its
+  claims unchecked, never passed.
 
 Lens diversity beats evaluator count. Three readers with the same lens vote on
 the same blind spot. Standard lenses: evidence and citation binding, internal
@@ -166,8 +167,10 @@ A brief finding is a FAIL only when the user asked for the thing in words and it
 is absent, or when the artifact answers a different question. An absent item has
 no text to quote, so its quote is the line of the request that asked for it.
 Every other brief finding is an option: list it under Your call, do not count it
-as a FAIL, and do not start a round for it. Without this rule the lens fails
-clean work for what the reader would have liked to see.
+as a FAIL, and do not start a round for it. An option leaves the verdict alone,
+so a CLEAN report can carry one. This test outranks the general instructions
+below. Without it the lens fails clean work for what the reader would have liked
+to see.
 
 **The evidence lens checks assertion status**, not just existence: each claim's
 stated certainty against the source's own status. Contested or settled, current
@@ -248,7 +251,7 @@ Re-read once: go back to step 3 with a fresh evaluator. Stop at whichever comes 
 - Two rounds are done: the first read and one re-read. Hard cap. The cost of
   this loop compounds, and a stopping condition is the only guardrail against it.
 
-If criteria are still failing at the cap, report BLOCKED and leave delivery to the operator. Do not run round three. A fix made after the last round closes its FAIL only through the fix-held check in 6a, which is not a round.
+If criteria are still failing at the cap, report BLOCKED and leave delivery to the operator. Do not run round three. On a FULL run, a fix made after the last round closes its FAIL only through the fix-held check in 6a, which is not a round. LITE and DELTA have one round, so the operator checks each one-line fix against its quoted FAIL and lists it under Changed.
 
 ### 6a. Loop rules
 
@@ -264,7 +267,7 @@ Full text, with the failure that earned each rule, in references/loop-rules.md.
 - **Mechanism lens** when the artifact has economics: who profits from behaving badly, stated as a scenario with a loss.
 - **An evaluator's finding is a claim, not a source.** Quote the primary before a supplied fact enters the artifact.
 - **Round two is a regression read** by a fresh evaluator, without the finding list; the brief lens and every operator recompute rerun on the whole artifact.
-- **Fix-held check.** When a FULL run ends with fixes no reader has seen, the operator hands one fresh reader the last fix pass's diff and the quoted FAILs it answers, nothing else. Each FAIL comes back HELD, NOT HELD or BROKE, and only HELD closes it. Once per run.
+- **Fix-held check.** When a FULL run ends with fixes no reader has seen, the operator hands one fresh reader the last fix pass's diff and the FAILs it answers, each with its criterion, its quote and what was wrong, plus any source it rests on. Nothing else. Each FAIL comes back HELD, NOT HELD or BROKE, and only HELD closes it. Once per run.
 - **Divergence stop.** If round two raises at least as many new FAILs as round one, stop and say whether the brief or the source set is wrong.
 - **Checkpoint** at 60 minutes from the first handoff or 1.2M evaluator output tokens: pause handoffs and ask the operator whether to continue, with the cost stated. Unattended, end as it stands and say so first.
 - **A blocked post never stays queued.** Tell the operator to remove the BLOCKED post from the schedule and request confirmation.

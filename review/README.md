@@ -21,7 +21,7 @@ node scripts/review.mjs template --frozen frozen.json --artifact draft.md --roun
 
 Reader packets and coordinator receipt templates are intentionally separate. Ask the reviewer for PASS, FAIL, or UNCHECKED per criterion (or one overall brief finding for the brief lens), then fill the template. When generating a brief receipt template, pass the same `--request request.txt` as for the brief packet. Set a fresh opaque `reader` ID, keep the IDs and exact artifact bytes unchanged, supply the verbatim artifact `quote` for each FAIL, and record a `note` for every FAIL, UNCHECKED, and numeric finding. Keep each completed receipt file for assessment. Missing receipts remain visible in the verdict.
 
-If a criterion rests on a source, hand that source over with the packet. The packet does not carry it, and a reader who cannot open it should return UNCHECKED.
+If a criterion rests on a source, hand that source to every reader who scores it. The packet does not carry it, and a reader who cannot open it should return UNCHECKED.
 
 ### Send a reader one message
 

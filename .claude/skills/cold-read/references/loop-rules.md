@@ -46,8 +46,9 @@ The compact list in SKILL.md section 6a is binding; this file carries each rule 
   operator, then checks that last fix pass, once per run. It takes no lens and
   no rubric, raises no new criteria and is not a round, so the cap stands.
   - The reader gets the diff of the last fix pass with the lines around each
-    change, and the quoted FAILs it answers. No reader's report and no
-    reasoning behind a fix.
+    change, and the FAILs it answers: the criterion, the quote and one line on
+    what was wrong. It also gets any source that criterion rests on. No other
+    finding, no full report and no reasoning behind a fix.
   - Per FAIL the reader returns HELD (the defect is gone), NOT HELD (still
     there, quoted) or BROKE (a new defect, quoted). Uncertain is NOT HELD.
   - A numeric fix closes only on a new operator calculation over the whole
@@ -56,7 +57,7 @@ The compact list in SKILL.md section 6a is binding; this file carries each rule 
     a BROKE fix. The operator may still edit the line, but nobody has read that
     edit, so report it under Changed and keep the FAIL open.
   - Log Fix held as yes only when every fix came back HELD, and as n/a when
-    the check did not apply, as on a LITE run.
+    the check did not apply. LITE and DELTA runs always log n/a.
 
   Runs that skipped this check logged fixes as done that a later read found
   still broken.
