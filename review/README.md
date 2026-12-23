@@ -42,7 +42,7 @@ The command checks the reply before it prints a receipt. A missing criterion, an
 
 ### Record something the draft leaves out
 
-The brief reader compares the draft with the request, so a requested item can be absent. Quote the line of the request that asked for it. The report marks that failure with `quotedFrom: "request"` and it blocks like any other. Other lenses quote the draft only. For a criterion that needs something to be present, quote the line where it belongs.
+The brief reader compares the draft with the request, so a requested item can be absent. Quote the whole line of the request that asked for it, and name the absent item in the note. The failure blocks like any other. The report marks it `quotedFrom: "request"` when the quoted words occur only in the request, so a short phrase that the draft also uses stays unmarked. Other lenses quote the draft only. For a criterion that needs something to be present, quote the line where it belongs.
 
 A brief FAIL means the request asked for the item in words and it is absent, or the draft answers a different question. Record any other point as a PASS with the point in `note`. The full report repeats it as `briefNote`, so you can list it as an open decision. It never changes the verdict, and the ledger omits it.
 

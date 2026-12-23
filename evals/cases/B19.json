@@ -12,7 +12,8 @@
         "**Fix-held check.** When a FULL run ends with fixes no reader has seen",
         "only HELD closes it",
         "closes its FAIL only through the fix-held check in 6a, which is not a round",
-        "from the fix-held check"
+        "from the fix-held check",
+        "A failed figure also needs a new operator calculation"
       ]
     },
     {
