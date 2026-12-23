@@ -10,6 +10,7 @@ Fixed
 * The skill asked the evidence reader to compare claims with their sources without handing the sources over. It now lists them in the packet, and a claim whose source is missing stays unchecked.
 * The two-round cap read as two revisions in one place and one in another. It now says the first read and one re-read. LITE no longer promises a one-line report where section 6a asks for four lines.
 * A blocked LITE case told the operator nothing about what to do next. `status` now points to a new case and to the LITE fix ceiling.
+* `npm test` failed on macOS, where the temporary folder sits behind a symlink that the delivery, recovery and replacement commands refuse. The tests now use the physical path.
 * `delivery.mjs` with no arguments, and `-h` on every CLI except `review.mjs`, exited 1. All of them print their usage.
 
 Added
