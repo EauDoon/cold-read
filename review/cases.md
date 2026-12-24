@@ -107,7 +107,7 @@ node scripts/case.mjs assess --case "$case_dir" > "$work/assessment.json"
 
 Preview can be rerun while work is pending. Assessment finalizes the round when all receipts and required paid numeric evidence are present. Both return exit 2 for a valid BLOCKED report and exit 1 for invalid input or an unmet command precondition. In a [replacement case](replacement.md), a returned report also exits 2 if any planned change still needs a passing finding or a matching calculation. Check `releaseBlockedByReplacement` alongside the verdict in the JSON. A finalized round stops accepting new findings.
 
-A finalized FULL first round can start a revision when a reader quotes a failure or an operator records a calculation that differs from the artifact. Each disputed numeric criterion carries into the revised round even if every reader passed it. Recompute it on the revised artifact with a fresh execution ID. The new assessment lists required, fixed and unresolved criteria under `numericRegression`. A missing recompute blocks finalization. A second mismatch produces a BLOCKED report. Keep the first-round report and apply the fix to a new draft. Run `version` with the revised file. All handoffs, receipts and numeric evidence for round two must concern its new fingerprint. Assign fresh readers. Inspect prior versions by round number. The case allows one LITE round or two FULL rounds.
+A finalized FULL first round can start a revision when a reader quotes a failure or an operator records a calculation that differs from the artifact. Each disputed numeric criterion carries into the revised round even if every reader passed it. Recompute it on the revised artifact with a fresh execution ID. The new assessment lists required, fixed and unresolved criteria under `numericRegression`. A missing recompute blocks finalization. A second mismatch produces a BLOCKED report. Keep the first-round report and apply the fix to a new draft. Run `version` with the revised file. All handoffs, receipts and numeric evidence for round two must concern its new fingerprint. Assign fresh readers, one for every lens in the frozen rubric. The skill asks for two readers in round two, but the case refuses `assess` until each routed lens has a receipt. Inspect prior versions by round number. The case allows one LITE round or two FULL rounds.
 
 A blocked LITE case has no revision. Close it on hold and review the fixed draft in a new case. Use a FULL rubric there when more than three findings failed or a fix needs more than one line, as the skill's LITE fix ceiling says. The fix-held check on fixes made after round two also runs outside the case. The case keeps its blocked report, so open a new case if you need a sealed release of the fixed draft.
 
@@ -442,14 +442,14 @@ Requests bind the exact accepted receipt. If a normal correction or another acce
 
 Suppose the same reader flags both a missing currency code and an ambiguous due date. Accepting the first correction on its own makes the second request stale. You can apply both in one decision.
 
-For a set of two to six replies on one receipt, save the reply objects in a JSON array in request order. Before submitting, check the whole array in one read. After submitting each reply with the usual individual command, use the current audit tip to compare the original, current and proposed findings together. Keep the comparisons private.
+For a set of two to six replies on one receipt, save the reply objects in a JSON array in request order. Before submitting, save the current audit tip as `before_tip` and check the whole array in one read. After submitting each reply with the usual individual command, use the current audit tip to compare the original, current and proposed findings together. Keep the comparisons private.
 
 ```sh
 node scripts/case.mjs finding-check-set --case "$case_dir" --lens evidence \
-  --requests "$id1,$id2" --file replies.json --expect-tip "$before_tip"
-# Submit the individual replies, then take a fresh audit tip.
+  --requests "$FIRST_ID,$SECOND_ID" --file "$work/replies.json" --expect-tip "$before_tip"
+# Submit the individual replies, then save the new audit tip as reviewed_tip.
 node scripts/case.mjs finding-review-set --case "$case_dir" --lens evidence \
-  --requests "$id1,$id2" --expect-tip "$reviewed_tip"
+  --requests "$FIRST_ID,$SECOND_ID" --expect-tip "$reviewed_tip"
 ```
 
 Neither command records a reply or decision. The check expects new replies. A wrong order or invalid reply stops the check, and the comparison requires every selected request to have a current answer. For individual comparisons, use `finding-review` for each reply at the same `reviewed_tip`. Select two to six distinct request IDs in the `awaiting-operator` phase on one receipt. They can come from separate packets or a shared draft. If you need to dismiss a reply, decide it separately and review the remaining selection at the new tip.

@@ -20,10 +20,12 @@ Added
 * The report names every change and holds at most six decisions, the one that blocks release first. On a contract it says if nobody checked the legal effect.
 * A deduction whose make-up no source shows blocks a statement that is paid against.
 * Evaluation cases B21 to B27.
+* `case.mjs finding-check-set` and `finding-review-set` check and compare [several replies on one receipt](review/cases.md#accept-several-replies-on-one-receipt) without recording them.
 
 Fixed
 
 * `review.mjs` and `npm run evals` did nothing and exited 0 when the checkout was reached through a symlink, so a BLOCKED review looked like a pass. Both now run and return their usual exit codes.
+* The workbench guides now say that round two needs a receipt from every routed lens, although the skill asks for two readers there. The example for checking several replies uses the same names as the steps around it.
 
 The macOS tests run weekly and on demand instead of on every push. GitHub often had no free Mac, dropped the job and marked good commits as failed.
 
