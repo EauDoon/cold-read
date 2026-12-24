@@ -871,3 +871,37 @@ test("a standalone reader can use a combined packet larger than either original 
   const large = "a".repeat(5 * 1024 * 1024 + 1);
   assert.match(invoke({ ...packet, artifact:large, artifactId:hash(large) }, null, 1), /draft exceeds 5 MiB/);
 });
+
+test("preflight and compare ordered replies at one case tip without journal changes", (t) => {
+  const ctx = sandbox(t);
+  const c = ctx.open("grouped", true);
+  const a = c.request("evidence", "total"), b = c.request("evidence", "dates");
+  const other = c.request("brief", "brief");
+  const x = {requestId:a.requestId, reader:"PrivateOriginalevidence",
+    finding:{criterion:"total", status:"FAIL", quote:"12 USD", note:"amount"}};
+  const y = {requestId:b.requestId, reader:"PrivateOriginalevidence",
+    finding:{criterion:"dates", status:"FAIL", quote:"Thursday", note:"date"}};
+  const ids = [b.requestId, a.requestId];
+  const options = ["--lens","evidence","--requests",ids.join(",")];
+  const check = (rows, code) => c.run("finding-check-set", [...options,"--file",ctx.file("batch",rows)],code);
+  const before = c.run("audit");
+  assert.deepEqual(check([y,x]), {caseTip:before.tip, lens:"evidence", checked:ids});
+  assert.match(check([y,{...x,reader:"Other"}],1), /reply 2/);
+  check([x,y],1);
+  check([y],1);
+  c.run("finding-review-set",options,1);
+  assert.deepEqual(c.run("audit"),before);
+  c.submit("finding-submit",x);
+  c.submit("finding-submit",y);
+  c.reply(other, "PrivateOriginalbrief", {criterion:"brief",status:"PASS"});
+  const audit = c.run("audit");
+  const result = c.run("finding-review-set",[...options,"--expect-tip",audit.tip]);
+  assert.deepEqual(result.comparisons.map(row => row.proposed),[y.finding,x.finding]);
+  assert.deepEqual(result.comparisons.map(row => row.requestId),ids);
+  assert.ok(result.comparisons.every(row => row.original.status === "PASS" && row.current.status === "PASS"));
+  assert.equal(result.caseTip,audit.tip);
+  c.run("finding-review-set",[...options,"--expect-tip",before.tip],1);
+  c.run("finding-review-set",["--lens","evidence","--requests",ids[0]+","+other.requestId],1);
+  check([y,x],1);
+  assert.deepEqual(c.run("audit"),audit);
+});

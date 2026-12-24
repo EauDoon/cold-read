@@ -22,6 +22,8 @@ const commands = {
   "finding-request": ["lens", "criterion", "expect-request"], "finding-submit": ["file", "expect-request", "expect-reply"],
   "finding-decision-template": ["lens", "criterion", "expect-request", "requests"], "finding-decide": ["file", "bind-case"],
   "finding-set": ["lens", "requests"],
+  "finding-check-set": ["lens", "requests", "file"],
+  "finding-review-set": ["lens", "requests"],
   "finding-check": ["file", "expect-request", "pin-reply"],
   "finding-review": ["expect-request"], "finding-preview": ["file", "bind-case"],
   upgrade: [], records: [], correct: ["file", "bind-case"], receipt: ["file", "bind-case"], evidence: ["file", "bind-case"], preview: [], assess: [],
@@ -45,6 +47,8 @@ const usage = `cold-read case commands (offline; Node 18+ on a POSIX filesystem)
   close --case DIR --file FILE [--bind-case] (require the reviewed case tip)
   finding-request --case DIR --lens LENS --criterion ID [--expect-request REQUEST_ID] (with --expect-request, read the pending packet without creating a request)
   finding-set --case DIR --lens LENS --requests ID,ID[,ID...] (share one draft across pending requests)
+  finding-check-set --case DIR --lens LENS --requests ID,ID[,ID...] --file REPLIES_JSON (check an ordered array without saving)
+  finding-review-set --case DIR --lens LENS --requests ID,ID[,ID...] (private comparisons for one receipt)
   finding-check --case DIR --file FILE --expect-request REQUEST_ID [--pin-reply] (check against the case without recording)
   finding-submit --case DIR --file FILE [--expect-request REQUEST_ID] [--expect-reply REPLY_ID]
   finding-review --case DIR --expect-request REQUEST_ID (private comparison for one pending request)
@@ -212,6 +216,39 @@ function run([command, ...args]) {
       });
       const { artifact, artifactId, round } = current(state);
       return { format: "cold-read.finding-set/1", artifact, artifactId, round, lens, requests };
+    }
+    case "finding-check-set":
+    case "finding-review-set": {
+      requireCase(!state.closure, "case is closed");
+      const lens = required("lens");
+      const ids = required("requests").split(",");
+      const v = current(state);
+      if (command === "finding-check-set") {
+        requireCase(ids.length >= 2 && ids.length <= 6 && new Set(ids).size === ids.length,
+          "select two to six distinct finding requests");
+        const replies = jsonFile("file");
+        requireCase(Array.isArray(replies) && replies.length === ids.length,
+          "supply an array with one reply per selected request");
+        // Use the normal submission checks on this process's in-memory case only.
+        for (const [i, reply] of replies.entries()) {
+          requireCase(reply?.requestId === ids[i], "reply " + (i + 1) + " differs from the requested order");
+          const request = v.rechecks?.find((r) => r.requestId === ids[i]);
+          requireCase(request?.lens === lens, "reply " + (i + 1) + " must belong to this lens");
+          try {
+            transition(state, "finding-submit", reply);
+          } catch (error) {
+            throw new Error("reply " + (i + 1) + ": " + error.message);
+          }
+        }
+        answeredFindings(v, lens, ids);
+        return { caseTip: snapshot.tip, lens, checked: ids };
+      }
+      const selected = answeredFindings(v, lens, ids);
+      const receipt = v.receipts.find((r) => r.lens === lens);
+      return { caseTip: snapshot.tip, lens, comparisons: selected.map(({requestId, criterion, original, reply}) => ({
+        requestId, criterion, original, current: receipt.findings.find((f) => f.criterion === criterion),
+        proposed: reply.finding
+      })) };
     }
     case "finding-review": {
       requireCase(!state.closure, "case is closed");
