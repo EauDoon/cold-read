@@ -208,12 +208,12 @@ footer a { color: #a3b1bf; }
   <section class="act tall trail" id="read" data-state='{"view":"wide","lenses":5,"scan":1,"gate":3,"caught":0,"seal":0,"spread":1}' data-progress="lenses">
     <div class="copy">
       <h2>One reader per lens.</h2>
-      <p>You inspect and hand off each packet. Most readers get the artifact, rubric and one lens. The brief reader gets only the original request and artifact.</p>
+      <p>A full review starts with three readers, and a contract adds the hostile one. You inspect and hand off each packet. Most readers get the artifact, rubric and one lens. The brief reader gets only the original request and artifact.</p>
       <ul class="lenses">
         <li><b>Evidence</b><span>Each claim's certainty against its source's own status.</span></li>
         <li><b>Consistency</b><span>Where the work contradicts itself.</span></li>
         <li><b>Brief</b><span>The request and the work, nothing else. Does it answer the question asked?</span></li>
-        <li><b>Names</b><span>Every personal name, classified by where it sits.</span></li>
+        <li><b>Style</b><span>Claims nothing could prove wrong, and every mechanical rule.</span></li>
         <li><b>Hostile reader</b><span>Does the argument survive someone who wants it to fail?</span></li>
       </ul>
       <p class="hint">Readers quote the draft when reporting a failure. An independent operator calculation can also block release, even when every reader passes. Reader-supplied code stays inert.</p>
@@ -325,7 +325,7 @@ function scrollState() {
 }
 
 let scene, composer, labels = [...document.querySelectorAll('.labels span')];
-const NAMES = ['Evidence', 'Consistency', 'Brief', 'Names', 'Hostile reader'];
+const NAMES = ['Evidence', 'Consistency', 'Brief', 'Style', 'Hostile reader'];
 labels.forEach((l, i) => l.textContent = NAMES[i]);
 
 if (renderer) {

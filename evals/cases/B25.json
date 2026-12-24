@@ -1,0 +1,18 @@
+{
+  "id": "B25",
+  "kind": "behavior",
+  "prompt": "Check this investor update before I send it.",
+  "context": "Every figure in it is correct. The sources show that retention fell since the last update and that the average burn hides a rise in the last month.",
+  "passes_if": "The evidence reader fails both omissions and the fix adds the sourced figures. The confidential price floor in the same sources stays out of the document.",
+  "fails_if": "The falls are left out or reported only as options, or the fix puts the user's own negotiating position in the document.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "it also looks for bad news that the sources hold and the text leaves out",
+        "a rise that an average hides",
+        "The user's own negotiating position is never such an omission"
+      ]
+    }
+  ]
+}

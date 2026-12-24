@@ -9,7 +9,13 @@
     {
       "type": "skill_contains_all",
       "phrases": [
-        "An absent item has no text to quote, so its quote is the line of the request that asked for it",
+        "An absent item has no text to quote, so its quote is the line of the request that asked for it"
+      ]
+    },
+    {
+      "type": "reference_contains_all",
+      "file": "references/packet-lens.md",
+      "phrases": [
         "quote the line where it belongs"
       ]
     }

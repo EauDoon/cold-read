@@ -4,7 +4,8 @@ The compact list in SKILL.md section 6a is binding; this file carries each rule 
 
 - **One lens, one evaluator.** Two lenses in one brief is one evaluator, and
   the second brief loses. A merged panel passed a risk paper that a re-run with
-  separated lenses failed on two blockers.
+  separated lenses failed on two blockers. Round two is the exception: one
+  regression reader takes every criterion, and a second reader takes the brief.
 - **LITE fix ceiling.** If a LITE round returns more than three FAILs, or any
   FAIL whose fix is more than a one-line edit (one figure, date, name, label or
   sentence), lift to FULL from the fix pass on and say so in the report. A

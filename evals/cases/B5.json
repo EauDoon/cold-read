@@ -10,7 +10,13 @@
       "phrases": [
         "The operator reviews its contents, chooses the destination and hands it to a fresh reader",
         "so no part of the making leaks in",
-        "One assigned lens, named",
+        "One assigned lens, named"
+      ]
+    },
+    {
+      "type": "reference_contains_all",
+      "file": "references/packet-lens.md",
+      "phrases": [
         "Do not praise, do not summarize, no preamble"
       ]
     }

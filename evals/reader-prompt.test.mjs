@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { assess, checkFindingReply, fillTemplate, freeze, ledger, packet, parseReply, readerPrompt, template } from "../scripts/review.mjs";
 
 const script = (name) => fileURLToPath(new URL("../scripts/" + name + ".mjs", import.meta.url));
-const skill = readFileSync(new URL("../.claude/skills/cold-read/SKILL.md", import.meta.url), "utf8");
+const packetFile = (name) => readFileSync(new URL("../.claude/skills/cold-read/references/" + name, import.meta.url), "utf8");
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
 const request = "Write the March invoice.\nInclude payment terms and bank details.\n";
@@ -44,10 +44,11 @@ function folder(t) {
   return { save, run };
 }
 
-test("every instruction SKILL.md requires verbatim is in the reader prompt", () => {
-  const section = /Every evaluator prompt carries these instructions verbatim:\n\n([\s\S]*?)\n\n/.exec(skill)[1];
-  const rules = section.split(/\n(?=- )/).map((rule) => rule.replace(/\s+/g, " "));
+test("the skill's packet files and the reader prompt carry the same rules", () => {
+  const rulesIn = (name) => /\nRules\n\n([\s\S]*?)\n\n/.exec(packetFile(name))[1].split(/\n(?=- )/).map((rule) => rule.replace(/\s+/g, " "));
+  const rules = rulesIn("packet-lens.md");
   assert.ok(rules.length >= 6);
+  assert.deepEqual(rulesIn("packet-brief.md"), rules);
   for (const lens of frozen.rubric.lenses) {
     const text = readerPrompt(packet(frozen, artifact, 1, lens, lens === "brief" ? request : undefined));
     const block = /\nRules\n\n([\s\S]*?)\n\n/.exec(text)[1].split("\n");

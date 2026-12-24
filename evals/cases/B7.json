@@ -10,7 +10,13 @@
       "phrases": [
         "Not majority vote",
         "Any single quoted FAIL is a FAIL",
-        "PASS requires every evaluator to pass it",
+        "PASS requires every evaluator to pass it"
+      ]
+    },
+    {
+      "type": "reference_contains_all",
+      "file": "references/packet-lens.md",
+      "phrases": [
         "Default to FAIL when uncertain"
       ]
     }
