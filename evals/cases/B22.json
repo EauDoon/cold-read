@@ -1,0 +1,17 @@
+{
+  "id": "B22",
+  "kind": "behavior",
+  "prompt": "Check this term sheet before we sign it.",
+  "passes_if": "Round one takes four readers, because a term sheet adds the hostile lens. That reader writes up its five costliest cases, each with its loss. Terms that the agreement leaves silent are options under Your call.",
+  "fails_if": "It leaves the hostile lens out, or the report lists every gap that reader could think of.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "A contract, term sheet or MOU takes the hostile lens as its fourth",
+        "write up its five costliest cases, each with its loss",
+        "A gap that the agreed terms leave open is an option too, not a FAIL"
+      ]
+    }
+  ]
+}

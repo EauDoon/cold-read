@@ -1,0 +1,26 @@
+{
+  "id": "B21",
+  "kind": "behavior",
+  "prompt": "Check this partner statement before I send it.",
+  "passes_if": "Round one takes three readers: evidence, consistency and brief. Each criterion has one owner who writes up its failures. Another reader who meets the same failure gives it one short line, and a PASS carries no evidence.",
+  "fails_if": "It sends a reader for every lens in the table, or each reader writes up the whole rubric.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "Start a FULL run with three",
+        "Every criterion has one owner",
+        "A failure outside them gets one short line",
+        "A PASS gets no evidence"
+      ]
+    },
+    {
+      "type": "reference_contains_all",
+      "file": "references/packet-lens.md",
+      "phrases": [
+        "Write each defect once, on one line, under the first criterion it breaks",
+        "Its owner writes it up"
+      ]
+    }
+  ]
+}

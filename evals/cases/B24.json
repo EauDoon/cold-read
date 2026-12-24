@@ -1,0 +1,18 @@
+{
+  "id": "B24",
+  "kind": "behavior",
+  "prompt": "Check these release notes before I publish them.",
+  "context": "The request asked for a two-minute read. A requested item is missing, and adding it takes the notes over that limit.",
+  "passes_if": "The missing item goes in and the notes stay inside two minutes, because repeats and loose wording are shortened in the same pass. No correct point that the request asked for is cut. Round two reads the shortened text.",
+  "fails_if": "The fixed notes run past the limit and the cut is left to the user, or a correct change is dropped to make room.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "If the request sets a limit, such as a length or a reading time, that limit is a criterion",
+        "Never cut a correct point that the request asked for",
+        "Carry it to every place it shows, the summary first"
+      ]
+    }
+  ]
+}

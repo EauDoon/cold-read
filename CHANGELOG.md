@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+A full review is faster and uses fewer tokens. On five short documents the new skill text took 14% less time than 2.10.0 (667 against 775 seconds in total) and 14% fewer tokens (2.94 against 3.42 million, or 27% fewer once the fixed cost of opening each session is left out). Readers wrote 53% less. Both versions fixed every planted error in the four documents that had them. Ten blind judgments, two per document, preferred the new text nine times and 2.10.0 once, each time by a slight margin. Measured on 24 Dec 2026 with Claude Opus 5.6, one run per document and version, so read the figures as an indication. The statement and the investor update ran on a draft that lacked the last small edits.
+
+Changed
+
+* A full review starts with three readers: evidence, consistency and brief. A contract, term sheet or MOU adds the hostile reader. A new table says when each lens is worth a reader.
+* Each criterion has one owner, who writes up its failures. Other readers give a verdict and one short line, and a PASS carries no evidence.
+* The reader instructions moved out of SKILL.md into packet files that are copied, not retyped: `packet-lens.md`, `packet-brief.md` and `packet-fix.md` in `references/`. Copy the whole folder when you update.
+* Round two takes two readers, one on the full rubric and one on the brief, not the whole first panel.
+* The operator runs the names check as a search, and does the calculations while the readers read.
+* The explainer page shows a style reader in place of the names reader.
+
+Added
+
+* A fix is finished in one pass: carried to the summary, and kept inside a length limit that the request sets.
+* When a document reports results, the evidence reader fails bad news that the sources hold and the text leaves out.
+* The report names every change and holds at most six decisions, the one that blocks release first. On a contract it says if nobody checked the legal effect.
+* A deduction whose make-up no source shows blocks a statement that is paid against.
+* Evaluation cases B21 to B27.
+
 The macOS tests run weekly and on demand instead of on every push. GitHub often had no free Mac, dropped the job and marked good commits as failed.
 
 ## 2.10.0, 23-12-2026

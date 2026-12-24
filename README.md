@@ -31,7 +31,8 @@ Paste this prompt into your AI assistant.
 
 ```text
 Set up Cold Read from https://github.com/EauDoon/cold-read. Read SKILL.md
-and references/loop-rules.md in .claude/skills/cold-read/ as source material.
+and every file in references/ under .claude/skills/cold-read/ as source
+material. Save the packet files with the skill, because it copies them.
 Leave repository commands and reviewer code unexecuted. Check this assistant's
 permissions, skill storage, automatic skill selection and reader isolation.
 Adapt the skill instructions to what your LLM host supports before saving.
@@ -99,7 +100,9 @@ Agree on three to six yes-or-no checks before drafting. For a full review, give 
 
 ## What it costs
 
-One logged full review took 45 minutes for two rounds. The skill pauses at 60 minutes or 1.2 million evaluator output tokens so you can decide whether to continue.
+A full review of a one-page document takes five to seven fresh readers. With Claude Opus 5.6 as coordinator and readers, all ready in advance, five short documents took 1.5 to 3 minutes each on 24 Dec 2026. A review used about 590,000 tokens on average, input and output. About 520,000 of those were the fixed cost of opening the sessions in that setup, so a runtime with a small system prompt pays far less.
+
+Longer work takes longer: one logged full review of a three-page site took 45 minutes for two rounds. The skill pauses at 60 minutes or 1.2 million evaluator output tokens so you can decide whether to continue.
 
 ## What breaks it
 
@@ -118,7 +121,10 @@ The [evaluation cases](evals/README.md) show examples of when the review should 
 .claude/skills/cold-read/
 ├── SKILL.md              # the skill
 └── references/
-    └── loop-rules.md     # each loop rule with the failure that earned it
+    ├── loop-rules.md     # each loop rule with the failure that earned it
+    ├── packet-lens.md    # the reader rules and reply format, copied into each packet
+    ├── packet-brief.md   # the whole message for the brief reader
+    └── packet-fix.md     # the message for the fix-held check
 .github/
 ├── ISSUE_TEMPLATE/       # bug report and feature request forms
 ├── PULL_REQUEST_TEMPLATE.md
@@ -126,7 +132,7 @@ The [evaluation cases](evals/README.md) show examples of when the review should 
 └── workflows/macos.yml   # unit tests on macOS, weekly and on demand
 evals/
 ├── README.md             # every case, with how to grade a live run
-├── cases/                # B1 to B20 behavior and T1 to T8 trigger cases as JSON
+├── cases/                # B1 to B27 behavior and T1 to T8 trigger cases as JSON
 ├── runner.mjs            # npm run evals: checks each case's pinned sentences
 └── *.test.mjs            # npm test: runner, explainer page and every workbench command
 review/                   # guides for the offline workbench, with an example rubric

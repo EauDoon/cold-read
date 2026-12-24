@@ -10,7 +10,7 @@ const { BG, ICE, CYAN, RED, GREEN, PAPER, INK } = COLORS;
 // Rows of "text" on the artifact. Row FLAW is the line one reader catches.
 const ROWS = [0.92, 0.66, 0.84, 0.0, 0.88, 0.74, 0.9, 0.52, 0.0, 0.86, 0.8, 0.62];
 export const FLAW = 6;
-export const LENS_NAMES = ['Evidence', 'Consistency', 'Brief', 'Names', 'Hostile reader'];
+export const LENS_NAMES = ['Evidence', 'Consistency', 'Brief', 'Style', 'Hostile reader'];
 
 function radial(THREE, size = 256) {
   const c = document.createElement('canvas'); c.width = c.height = size;

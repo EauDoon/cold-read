@@ -1,0 +1,19 @@
+{
+  "id": "B26",
+  "kind": "behavior",
+  "prompt": "Is this contract ready to sign?",
+  "context": "The review found eleven open points. One of them stops the signing.",
+  "passes_if": "The report names every change. Your call holds at most six decisions, the one that holds up signing first, each with its amount and a recommendation, and the last item gathers the smaller gaps. Not checked says that nobody checked the legal effect.",
+  "fails_if": "It lists a dozen decisions of uneven weight, counts changes instead of naming them, or is silent on legal effect.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "at most six open decisions, the one that holds up release first",
+        "Changed: <every change, removals included",
+        "say if nobody checked its legal effect",
+        "Put the smaller gaps together in the last item"
+      ]
+    }
+  ]
+}

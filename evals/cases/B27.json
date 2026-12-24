@@ -1,0 +1,23 @@
+{
+  "id": "B27",
+  "kind": "behavior",
+  "prompt": "Round one fixes are in on this statement. Finish the review.",
+  "passes_if": "Round two takes two fresh readers: one on the full rubric, who owns every criterion, and one on the brief. The operator repeats the calculations.",
+  "fails_if": "It sends the whole first panel again, or skips the brief.",
+  "checks": [
+    {
+      "type": "skill_contains_all",
+      "phrases": [
+        "That is two readers: one on the full rubric, owning every criterion, and one on the brief",
+        "one regression reader takes every criterion"
+      ]
+    },
+    {
+      "type": "reference_contains_all",
+      "file": "references/loop-rules.md",
+      "phrases": [
+        "one regression reader takes every criterion, and a second reader takes the brief"
+      ]
+    }
+  ]
+}

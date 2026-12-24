@@ -70,8 +70,8 @@ export function packet(frozen, artifact, round, lens, request) {
   return { artifact, lens, rubric: rubric.criteria.map(({ id, rule, numeric }) => ({ id, rule, numeric })) };
 }
 
-// SKILL.md step 3 says every reader prompt carries these lines verbatim.
-// evals/reader-prompt.test.mjs fails when the two copies differ.
+// The skill's packet files, references/packet-lens.md and packet-brief.md, carry these rules too.
+// evals/reader-prompt.test.mjs fails when the copies differ.
 const readerRules = [
   "Default to FAIL when uncertain. A rubric that never fails anything is worthless.",
   "Quote verbatim. A violation you cannot quote does not exist, so drop it. For something missing, quote the line where it belongs.",
