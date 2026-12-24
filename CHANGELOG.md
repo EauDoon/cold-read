@@ -21,6 +21,10 @@ Added
 * A deduction whose make-up no source shows blocks a statement that is paid against.
 * Evaluation cases B21 to B27.
 
+Fixed
+
+* `review.mjs` and `npm run evals` did nothing and exited 0 when the checkout was reached through a symlink, so a BLOCKED review looked like a pass. Both now run and return their usual exit codes.
+
 The macOS tests run weekly and on demand instead of on every push. GitHub often had no free Mac, dropped the job and marked good commits as failed.
 
 ## 2.10.0, 23-12-2026
