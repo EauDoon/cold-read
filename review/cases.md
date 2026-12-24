@@ -442,7 +442,17 @@ Requests bind the exact accepted receipt. If a normal correction or another acce
 
 Suppose the same reader flags both a missing currency code and an ambiguous due date. Accepting the first correction on its own makes the second request stale. You can apply both in one decision.
 
-Use `finding-review` for each reply at the same `reviewed_tip`. Select two to six distinct request IDs in the `awaiting-operator` phase on one receipt. They can come from separate packets or a shared draft. If you need to dismiss a reply, decide it separately and review the remaining selection at the new tip.
+For a set of two to six replies on one receipt, save the reply objects in a JSON array in request order. Before submitting, check the whole array in one read. After submitting each reply with the usual individual command, use the current audit tip to compare the original, current and proposed findings together. Keep the comparisons private.
+
+```sh
+node scripts/case.mjs finding-check-set --case "$case_dir" --lens evidence \
+  --requests "$id1,$id2" --file replies.json --expect-tip "$before_tip"
+# Submit the individual replies, then take a fresh audit tip.
+node scripts/case.mjs finding-review-set --case "$case_dir" --lens evidence \
+  --requests "$id1,$id2" --expect-tip "$reviewed_tip"
+```
+
+Neither command records a reply or decision. The check expects new replies. A wrong order or invalid reply stops the check, and the comparison requires every selected request to have a current answer. For individual comparisons, use `finding-review` for each reply at the same `reviewed_tip`. Select two to six distinct request IDs in the `awaiting-operator` phase on one receipt. They can come from separate packets or a shared draft. If you need to dismiss a reply, decide it separately and review the remaining selection at the new tip.
 
 ```sh
 (
