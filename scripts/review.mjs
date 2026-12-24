@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, openSync, readSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { closeSync, constants, existsSync, fstatSync, openSync, readSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const format = "cold-read.local/v2";
@@ -687,8 +687,14 @@ export function cli(argv) {
   return { output: values.ledger ? ledger(report) : report, exit: report.verdict === "BLOCKED" || (values["require-clean"] && report.verdict !== "CLEAN") ? 2 : 0 };
 }
 
+// Compare physical paths. Through a symlink the two differ as text, and a blocked review would exit 0 with no output.
+function isMain() {
+  const entry = process.argv[1];
+  return Boolean(entry) && existsSync(entry) && realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+}
+
 try {
-  if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (isMain()) {
     const result = cli(process.argv.slice(2));
     console.log(result.help ?? result.text ?? JSON.stringify(result.output, null, 2));
     process.exitCode = result.exit;

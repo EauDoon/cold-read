@@ -5,7 +5,7 @@
 // is removed or reworded, the case fails. Exit 0 only if every case passes.
 // No dependencies: Node 18 or later.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -158,6 +158,8 @@ export function main() {
   return failed ? 1 : 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Compare physical paths, or a run through a symlink checks nothing and exits 0.
+const entry = process.argv[1];
+if (entry && existsSync(entry) && realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url))) {
   process.exit(main());
 }

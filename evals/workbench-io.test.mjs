@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -23,6 +23,21 @@ test("explicitly empty evidence and prior paths stop assessment before a verdict
     const error = cli("review", "assess", { ...options, [key]: "" }, 1);
     assert.ok(error.includes("missing --" + key));
   }
+});
+
+test("a checkout reached through a symlink still blocks and still runs the evals", (t) => {
+  const f = fixture(t);
+  const checkout = join(f.root, "checkout");
+  symlinkSync(fileURLToPath(new URL("..", import.meta.url)), checkout);
+  const run = (...args) => spawnSync(process.execPath, args, { encoding: "utf8" });
+  const frozen = f.put("frozen", cli("review", "freeze", { rubric: join(checkout, "review/rubric.json") }));
+  const blocked = run(join(checkout, "scripts/review.mjs"), "assess", "--frozen", frozen, "--artifact", f.put("draft", artifact),
+    "--request", f.put("request", "Check total"), "--round", "1", "--receipts", f.put("empty", []));
+  assert.equal(blocked.status, 2, blocked.stderr);
+  assert.equal(JSON.parse(blocked.stdout).verdict, "BLOCKED");
+  const evals = run(join(checkout, "evals/runner.mjs"));
+  assert.equal(evals.status, 0, evals.stderr);
+  assert.match(evals.stdout, /[1-9]\d* passed, 0 failed/);
 });
 
 for (const target of ["receipt", "evidence"]) {
